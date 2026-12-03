@@ -14,7 +14,7 @@ git clone https://github.com/eric-d-knowles/torch-tools ~/torch-tools
 ~/torch-tools/install.sh <netid>
 ```
 
-Open a new Terminal window, then:
+Then, in the same window:
 
 ```sh
 torch-dev myproject
@@ -42,6 +42,7 @@ how to fix what is missing.
 | `torch-check` / `torch-down` | Report on / close the shared connection. |
 | `torch-job-start [sbatch options]` | Submit `devjob` (unless one is queued or running) and wait until it runs. |
 | `torch-job-stop` | Cancel `devjob`. Other jobs are not touched. |
+| `torch-update` | Fetch the current version of these tools and re-run the installer. |
 | `torch-setup` | The Torch side of the setup. `torch-dev` runs it the first time; safe to re-run. |
 | `torch-job-proxy` | Used by SSH for `Host torch-job`; not run by hand. |
 
@@ -86,9 +87,11 @@ running `torch-venv myproject` again rebuilds the environment from it.
 
 `install.sh`, on the Mac (safe to re-run; it keeps what is already there):
 
-- symlinks the commands into `~/.local/bin` (so `git pull` updates them), and
-  puts `~/.local/bin` on your PATH if it is not there (one line added to
-  `~/.zshrc` or `~/.bash_profile`),
+- fetches the current version of the tools, and symlinks the commands into
+  `~/.local/bin`,
+- puts `~/.local/bin` on your PATH if it is not there (one line added to
+  `~/.zshrc` or `~/.bash_profile`), and restarts the shell in that window so
+  the commands are found straight away,
 - writes `~/.ssh/torch.conf` and adds `Include torch.conf` to `~/.ssh/config`
   (the previous config is saved as `~/.ssh/config.pre-torch-tools`),
 - creates an SSH key if you have none (the login node uses the Microsoft PIN,
@@ -122,6 +125,6 @@ Open User Settings (JSON)"):
 - The SSH entries turn off host key checking and forward your SSH agent, as in
   the configuration they were derived from. Remove `ForwardAgent yes` from
   `~/.ssh/torch.conf` if you do not use your local keys from the cluster.
-- Update with `git -C ~/torch-tools pull && ~/torch-tools/install.sh`. The
-  second half links any commands that are new. An existing `~/.ssh/torch.conf`
+- Update with `torch-update`. It fetches the current version and re-runs the
+  installer, which links any commands that are new. An existing `~/.ssh/torch.conf`
   is kept as it is; delete it before re-running to get the current version.

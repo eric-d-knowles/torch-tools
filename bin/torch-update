@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fetch the current version of torch-tools and re-run the installer (which links any new commands).
+self=$(readlink "$0") || self=$0
+exec "$(dirname "$(dirname "$self")")/install.sh" "$@"

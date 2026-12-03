@@ -3,6 +3,12 @@
 # Usage: install.sh [netid] [slurm-account]   (the account is optional: torch-setup looks it up)
 set -e
 repo=$(cd "$(dirname "$0")" && pwd)
+
+# 0. Bring the tools up to date first, then start over with the new copy of this script.
+if [ -z "$TORCH_TOOLS_PULLED" ] && [ -d "$repo/.git" ]; then
+    git -C "$repo" pull -q --ff-only 2>/dev/null || echo "note: could not check for updates; installing the copy that is here"
+    TORCH_TOOLS_PULLED=1 exec "$repo/install.sh" "$@"
+fi
 bindir=$HOME/.local/bin
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
 sshconf=$HOME/.ssh/torch.conf
@@ -52,8 +58,11 @@ if ! grep -qs '^Include torch.conf' "$sshmain"; then
     echo "added 'Include torch.conf' to $sshmain"
 fi
 
-# 4. PATH.
+# 4. PATH: make sure a new shell finds the commands, then (at the end) give this window one.
+needshell=
+onpath() { "$SHELL" -lic 'case ":$PATH:" in *":$HOME/.local/bin:"*) exit 0 ;; esac; exit 1' </dev/null >/dev/null 2>&1; }
 case ":$PATH:" in *":$bindir:"*) ;; *)
+    needshell=1
     case ${SHELL##*/} in
         zsh)  rc=$HOME/.zshrc ;;
         bash) rc=$HOME/.bash_profile   # bash reads only the first of these that exists
@@ -61,12 +70,10 @@ case ":$PATH:" in *":$bindir:"*) ;; *)
         *)    rc= ;;
     esac
     if [ -z "$rc" ]; then
-        echo "note: add $bindir to your PATH"
-    elif grep -qsF '.local/bin' "$rc"; then
-        echo "note: $rc already puts ~/.local/bin on PATH; open a new terminal window"
-    else
+        needshell=; echo "note: add $bindir to your PATH"
+    elif ! onpath; then
         printf '\n# Added by torch-tools\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"
-        echo "added ~/.local/bin to PATH in $rc; open a new terminal window (or run: source $rc)"
+        echo "added ~/.local/bin to PATH in $rc"
     fi ;;
 esac
 
@@ -118,3 +125,12 @@ END
     fi
 fi
 echo "done. Next: torch-dev   (torch-doctor shows what, if anything, is still missing)"
+
+# 7. This window was opened before the PATH change, so hand it a fresh shell that has it.
+if [ -n "$needshell" ]; then
+    if [ -t 0 ] && [ -t 1 ]; then
+        echo "starting a fresh shell in this window so the torch commands are found"
+        exec "$SHELL" -l
+    fi
+    echo "open a new terminal window before running torch-dev"
+fi
