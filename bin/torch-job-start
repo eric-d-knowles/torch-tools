@@ -1,0 +1,25 @@
+#!/bin/sh
+# Submit devjob on Torch (unless one is already queued) and wait until it is running.
+# Extra arguments go to sbatch and override the defaults below, e.g.
+#   torch-job-start --time=4:00:00 --gres=gpu:1
+# The account and default resources come from ~/.config/torch/config (written by install.sh).
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
+[ -r "$conf" ] && . "$conf"
+: "${TORCH_ACCOUNT:?not set; add TORCH_ACCOUNT=<slurm account> to $conf or run install.sh}"
+defaults=${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}
+ssh -O check torch 2>/dev/null || { echo "torch: not connected (run torch-up)" >&2; exit 1; }
+slurm=/opt/slurm/bin
+state() { ssh -n torch "$slurm/squeue --me -h -n devjob -t PENDING,RUNNING -o '%T %N %r'" | head -1; }
+
+if [ -z "$(state)" ]; then
+    ssh -n torch "$slurm/sbatch --job-name=devjob --account=$TORCH_ACCOUNT $defaults --output=/dev/null $* --wrap 'sleep infinity'" || exit 1
+fi
+
+while :; do
+    s=$(state)
+    case $s in
+        RUNNING*) set -- $s; echo "devjob: running on $2 (connect VS Code to torch-job)"; exit 0 ;;
+        "")       echo "devjob: no longer in the queue" >&2; exit 1 ;;
+        *)        echo "devjob: $s"; sleep 10 ;;
+    esac
+done

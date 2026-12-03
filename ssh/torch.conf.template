@@ -1,0 +1,44 @@
+# NYU Torch — installed by torch-tools (https://github.com/eric-d-knowles/torch-tools)
+
+Host dtn.torch.hpc.nyu.edu
+  User NETID
+  StrictHostKeyChecking no
+  ServerAliveInterval 60
+  ForwardAgent yes
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR
+  PreferredAuthentications keyboard-interactive
+  PasswordAuthentication no
+
+# Login node: one shared connection, so the Microsoft PIN is needed only once.
+Host torch login.torch.hpc.nyu.edu
+  Hostname login.torch.hpc.nyu.edu
+  User NETID
+  StrictHostKeyChecking no
+  ServerAliveInterval 60
+  ForwardAgent yes
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR
+  PreferredAuthentications keyboard-interactive
+  PasswordAuthentication no
+  ControlMaster auto
+  ControlPath ~/.ssh/cm-%C
+  ControlPersist 12h
+
+# Compute nodes by name, through the login node.
+Host cs* cl* gr* ga* gh* gl* gb*
+  User NETID
+  ProxyCommand ssh -W %h:%p torch
+  ForwardAgent yes
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR
+
+# Whichever node is running devjob (this is the host VS Code connects to).
+Host torch-job
+  User NETID
+  ProxyCommand ~/.local/bin/torch-job-proxy
+  ServerAliveInterval 60
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR

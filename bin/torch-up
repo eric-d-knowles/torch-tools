@@ -1,0 +1,15 @@
+#!/usr/bin/expect -f
+# Open the shared SSH connection to Torch: copy the Microsoft device PIN and open the sign-in page.
+if {![catch {exec ssh -O check torch 2>/dev/null}]} { puts "torch: already connected"; exit }
+set timeout 300
+spawn ssh -fN torch
+expect {
+    -re {PIN "?([A-Z0-9]+)"? at "?(https://[^\s"]+)} {
+        set code $expect_out(1,string)
+        exec pbcopy << $code
+        exec open $expect_out(2,string)
+        puts "\n>>> PIN $code copied to the clipboard: paste it in the browser, finish signing in, then press ENTER here\n"
+    }
+    eof { puts stderr "torch: ssh exited before the sign-in prompt (run 'ssh -v torch' to see why)"; exit 1 }
+}
+interact

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Close the control master for torch, and with it every session using it.
+if ssh -O check torch 2>/dev/null; then
+    ssh -O exit torch 2>/dev/null && echo "torch: disconnected"
+else
+    echo "torch: not connected"
+fi

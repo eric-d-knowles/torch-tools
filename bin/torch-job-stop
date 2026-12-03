@@ -1,0 +1,7 @@
+#!/bin/sh
+# Cancel devjob on Torch (pending or running). Other jobs are not touched.
+ssh -O check torch 2>/dev/null || { echo "torch: not connected (run torch-up)" >&2; exit 1; }
+slurm=/opt/slurm/bin
+ids=$(ssh -n torch "$slurm/squeue --me -h -n devjob -t PENDING,RUNNING -o %i" | tr '\n' ' ')
+[ -n "$ids" ] || { echo "devjob: nothing to stop"; exit 0; }
+ssh -n torch "$slurm/scancel $ids" && echo "devjob: cancelled $ids"

@@ -1,0 +1,9 @@
+#!/bin/sh
+# ProxyCommand for "Host torch-job": tunnel to the node running devjob.
+ssh -O check torch 2>/dev/null || { echo "torch-job: not connected (run torch-up)" >&2; exit 1; }
+node=$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n devjob -t RUNNING -o %N" | head -1)
+if [ -z "$node" ]; then
+    echo "torch-job: no running devjob (is torch-up done and the job started?)" >&2
+    exit 1
+fi
+exec ssh -W "$node:22" torch

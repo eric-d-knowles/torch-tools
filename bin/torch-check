@@ -1,0 +1,8 @@
+#!/bin/sh
+# Is the control master for torch running? Exit status 0 if so.
+if ssh -O check torch 2>/dev/null; then
+    echo "torch: connected"
+else
+    echo "torch: not connected (run torch-up)"
+    exit 1
+fi
