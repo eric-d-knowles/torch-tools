@@ -25,7 +25,9 @@ dir=$1
 name=$(printf %s "${dir##*/}" | tr -c 'A-Za-z0-9._-' '-')
 type module >/dev/null 2>&1 || . /etc/profile
 set -e
-if module load anaconda3 2>/dev/null; then
+# A bare "module load anaconda3" fails on Torch, so load the newest version by name.
+mod=$(module -t avail anaconda3 2>&1 | grep '^anaconda3/' | sed 's/[( ].*//' | sort -V | tail -1)
+if [ -n "$mod" ] && module load "$mod" 2>/dev/null; then
     sys=--system-site-packages
 else
     sys=
