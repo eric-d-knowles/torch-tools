@@ -24,6 +24,8 @@ Run these two lines on their own, before anything further down this page. With
 the NetID and account left off, the installer asks for them; it then:
 
 - symlinks the commands into `~/.local/bin` (so `git pull` updates them),
+- puts `~/.local/bin` on your PATH if it is not there (one line added to
+  `~/.zshrc` or `~/.bash_profile`; open a new terminal window afterwards),
 - writes `~/.config/torch/config` (account and default job resources),
 - writes `~/.ssh/torch.conf` and adds `Include torch.conf` to `~/.ssh/config`
   (the previous config is saved as `~/.ssh/config.pre-torch-tools`).

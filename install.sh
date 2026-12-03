@@ -53,7 +53,22 @@ if ! grep -qs '^Include torch.conf' "$sshmain"; then
 fi
 
 # 4. Checks.
-case ":$PATH:" in *":$bindir:"*) ;; *) echo "note: add $bindir to your PATH (e.g. in ~/.zshrc: export PATH=\"\$HOME/.local/bin:\$PATH\")" ;; esac
+case ":$PATH:" in *":$bindir:"*) ;; *)
+    case ${SHELL##*/} in
+        zsh)  rc=$HOME/.zshrc ;;
+        bash) rc=$HOME/.bash_profile   # bash reads only the first of these that exists
+              for f in .bash_profile .bash_login .profile; do [ -e "$HOME/$f" ] && { rc=$HOME/$f; break; }; done ;;
+        *)    rc= ;;
+    esac
+    if [ -z "$rc" ]; then
+        echo "note: add $bindir to your PATH"
+    elif grep -qsF '.local/bin' "$rc"; then
+        echo "note: $rc already puts ~/.local/bin on PATH; open a new terminal window"
+    else
+        printf '\n# Added by torch-tools\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"
+        echo "added ~/.local/bin to PATH in $rc; open a new terminal window (or run: source $rc)"
+    fi ;;
+esac
 command -v code >/dev/null || echo "note: VS Code's 'code' command is not on PATH (Command Palette: Shell Command: Install 'code' command in PATH)"
 ls "$HOME"/.ssh/id_*.pub >/dev/null 2>&1 || echo "note: no SSH key found; see 'SSH key' in the README"
 echo "done. Next: torch-dev"
