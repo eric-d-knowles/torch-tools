@@ -17,22 +17,26 @@ point VS Code at that node under a fixed host name.
 
 ```sh
 git clone https://github.com/eric-d-knowles/torch-tools ~/torch-tools
-~/torch-tools/install.sh
+~/torch-tools/install.sh <netid> <slurm-account>
 ```
 
-The installer asks for your NetID and Slurm account, then:
+Run these two lines on their own, before anything further down this page. With
+the NetID and account left off, the installer asks for them; it then:
 
 - symlinks the commands into `~/.local/bin` (so `git pull` updates them),
 - writes `~/.config/torch/config` (account and default job resources),
 - writes `~/.ssh/torch.conf` and adds `Include torch.conf` to `~/.ssh/config`
   (the previous config is saved as `~/.ssh/config.pre-torch-tools`).
 
-It is safe to re-run, and it never overwrites the two files it wrote.
+It is safe to re-run: it keeps the two files it wrote, and redoes them only if
+they are incomplete.
 
 ## One-time setup
 
 **SSH key.** The login node uses the Microsoft PIN, but the hop to a compute
-node uses a key. Create one if you have none, and register it on Torch:
+node uses a key. Create one if you have none, and register it on Torch. Run
+these one line at a time (each asks for input), and copy them from this page
+rather than from a chat or email, which can change the quote marks:
 
 ```sh
 ssh-keygen -t ed25519

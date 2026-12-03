@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install torch-tools for the current user. Safe to re-run.
+# Install torch-tools for the current user. Safe to re-run; it repairs a half-finished install.
 # Usage: install.sh [netid] [slurm-account]
 set -e
 repo=$(cd "$(dirname "$0")" && pwd)
@@ -8,19 +8,26 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
 sshconf=$HOME/.ssh/torch.conf
 sshmain=$HOME/.ssh/config
 
+ask() {  # ask <prompt> <pattern> <initial value>; the checked answer is left in $answer
+    answer=$3
+    until printf '%s\n' "$answer" | grep -Eqx "$2"; do
+        [ -z "$answer" ] || echo "  '$answer' does not look right; type just the value and press ENTER" >&2
+        printf '%s: ' "$1"; read -r answer || exit 1
+    done
+}
+
 # 1. Commands: symlinks, so "git pull" updates them in place.
 mkdir -p "$bindir"
 for f in "$repo"/bin/*; do ln -sf "$f" "$bindir/"; done
 echo "linked commands into $bindir"
 
 # 2. Per-user settings.
-if [ ! -e "$conf" ]; then
-    account=$2
-    [ -n "$account" ] || { printf "Slurm account (e.g. torch_pr_123_general): "; read -r account; }
+if ! grep -Eqsx 'TORCH_ACCOUNT=[A-Za-z0-9_]+' "$conf"; then
+    ask "Slurm account (e.g. torch_pr_123_general)" '[A-Za-z0-9_]+' "$2"
     mkdir -p "$(dirname "$conf")"
     cat > "$conf" <<END
 # Settings for torch-tools.
-TORCH_ACCOUNT=$account
+TORCH_ACCOUNT=$answer
 # Default resources for devjob; arguments to torch-job-start / torch-dev override these.
 TORCH_SBATCH_DEFAULTS="--time=8:00:00 --cpus-per-task=16 --mem=64G"
 END
@@ -29,11 +36,10 @@ fi
 
 # 3. SSH hosts, kept in their own file and included from ~/.ssh/config.
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-if [ ! -e "$sshconf" ]; then
-    netid=$1
-    [ -n "$netid" ] || { printf "NYU NetID: "; read -r netid; }
-    sed "s/NETID/$netid/" "$repo/ssh/torch.conf.template" > "$sshconf"
-    chmod 600 "$sshconf"
+if ! grep -qs '^Host torch-job' "$sshconf"; then
+    ask "NYU NetID (e.g. abc123)" '[a-z0-9]+' "$1"
+    sed "s/NETID/$answer/" "$repo/ssh/torch.conf.template" > "$sshconf.new"
+    mv "$sshconf.new" "$sshconf" && chmod 600 "$sshconf"
     echo "wrote $sshconf"
 fi
 if ! grep -qs '^Include torch.conf' "$sshmain"; then
