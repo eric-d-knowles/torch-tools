@@ -5,7 +5,7 @@
 # The account and default resources come from ~/.config/torch/config (written by install.sh).
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
 [ -r "$conf" ] && . "$conf"
-: "${TORCH_ACCOUNT:?not set; add TORCH_ACCOUNT=<slurm account> to $conf or run install.sh}"
+: "${TORCH_ACCOUNT:?not set; run torch-setup, or add TORCH_ACCOUNT=<slurm account> to $conf}"
 defaults=${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}
 ssh -O check torch 2>/dev/null || { echo "torch: not connected (run torch-up)" >&2; exit 1; }
 slurm=/opt/slurm/bin

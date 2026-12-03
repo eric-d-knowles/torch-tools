@@ -1,9 +1,28 @@
 #!/bin/sh
 # Sign in to Torch if needed, start devjob if needed, then open VS Code on its node.
-# Usage: torch-dev [/remote/folder] [sbatch options]
+# Usage: torch-dev [folder] [sbatch options]
+# A folder that does not start with / is taken to be under /scratch/<netid>.
 bin=$(dirname "$0")
-case $1 in /*) dir=$1; shift ;; esac
+stamp=${XDG_CONFIG_HOME:-$HOME/.config}/torch/setup-done
+
+# Find VS Code before a job is submitted, so a missing 'code' command cannot strand a running job.
+code=$(command -v code) || for code in \
+    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
+    "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ""; do
+    [ -x "$code" ] && break
+done
+[ -n "$code" ] || { echo "torch-dev: VS Code not found; install it from https://code.visualstudio.com and re-run" >&2; exit 1; }
+
+case $1 in
+    "$HOME"/*) echo "torch-dev: $1 is a folder on this Mac; give a folder on Torch (e.g. torch-dev myproject)" >&2; exit 1 ;;
+    /*)        dir=$1; shift ;;
+    ""|-*)     ;;
+    *)         netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
+               dir=/scratch/$netid/$1; shift ;;
+esac
+
 ssh -O check torch 2>/dev/null || "$bin/torch-up"
 ssh -O check torch 2>/dev/null || { echo "torch-dev: sign-in did not complete" >&2; exit 1; }
+[ -e "$stamp" ] || "$bin/torch-setup" || exit 1
 "$bin/torch-job-start" "$@" || exit 1
-exec code --remote ssh-remote+torch-job ${dir:+"$dir"}
+exec "$code" --remote ssh-remote+torch-job ${dir:+"$dir"}

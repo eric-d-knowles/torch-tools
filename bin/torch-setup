@@ -1,0 +1,54 @@
+#!/bin/sh
+# One-time setup on the Torch side: find the Slurm account, register the SSH key, and
+# put the VS Code server on scratch. Run automatically by torch-dev the first time; safe to re-run.
+bin=$(dirname "$0")
+confdir=${XDG_CONFIG_HOME:-$HOME/.config}/torch
+conf=$confdir/config
+slurm=/opt/slurm/bin
+
+ssh -O check torch 2>/dev/null || "$bin/torch-up"
+ssh -O check torch 2>/dev/null || { echo "torch-setup: sign-in did not complete" >&2; exit 1; }
+
+# 1. Slurm account: look it up rather than ask, unless there is a choice to make.
+[ -r "$conf" ] && . "$conf"
+if ! printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; then
+    accounts=$(ssh -n torch "$slurm/sacctmgr -nP show assoc user=\$USER format=account" 2>/dev/null |
+        grep -Ex '[A-Za-z0-9_]+' | sort -u)
+    case $(printf '%s\n' "$accounts" | grep -c .) in
+        1) TORCH_ACCOUNT=$accounts ;;
+        0) echo "could not look up your Slurm account" ;;
+        *) echo "you have more than one Slurm account:"; printf '%s\n' "$accounts" | sed 's/^/  /' ;;
+    esac
+    until printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; do
+        printf 'Slurm account to use for devjob (e.g. torch_pr_123_general): '
+        read -r TORCH_ACCOUNT || exit 1
+    done
+    mkdir -p "$confdir"
+    cat > "$conf" <<END
+# Settings for torch-tools.
+TORCH_ACCOUNT=$TORCH_ACCOUNT
+# Default resources for devjob; arguments to torch-job-start / torch-dev override these.
+TORCH_SBATCH_DEFAULTS="${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}"
+END
+    echo "account: $TORCH_ACCOUNT (saved in $conf)"
+fi
+
+# 2. SSH key for the hop to compute nodes: add it to authorized_keys unless it is already there.
+pub=$HOME/.ssh/id_ed25519.pub
+[ -r "$pub" ] || pub=$(ls "$HOME"/.ssh/id_*.pub 2>/dev/null | head -1)
+if [ -r "$pub" ]; then
+    ssh torch 'umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; k=$(cat)
+        if grep -qxF "$k" ~/.ssh/authorized_keys; then echo "ssh key: already registered"
+        else printf "%s\n" "$k" >> ~/.ssh/authorized_keys && echo "ssh key: registered"; fi' < "$pub" || exit 1
+else
+    echo "torch-setup: no SSH key in ~/.ssh; re-run install.sh to create one" >&2; exit 1
+fi
+
+# 3. VS Code server on scratch, to keep it out of the home quota.
+ssh -n torch 'd=/scratch/$USER/.vscode-server
+    if [ -L ~/.vscode-server ]; then echo "vscode server: already linked to scratch"
+    elif [ -e ~/.vscode-server ]; then echo "vscode server: ~/.vscode-server is a real folder; left alone (move it to $d and link it to free home quota)"
+    else mkdir -p "$d" && ln -s "$d" ~/.vscode-server && echo "vscode server: linked to $d"; fi' || exit 1
+
+touch "$confdir/setup-done"
+echo "torch-setup: done"

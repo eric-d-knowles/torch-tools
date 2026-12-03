@@ -1,0 +1,59 @@
+#!/bin/sh
+# Check each thing torch-dev depends on, and say how to fix whatever is missing.
+# Exit status 0 if nothing needs fixing.
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
+vsset="$HOME/Library/Application Support/Code/User/settings.json"
+bad=0
+ok()   { echo "  ok    $1"; }
+fix()  { echo "  FIX   $1"; echo "        -> $2"; bad=1; }
+skip() { echo "  --    $1"; }
+
+echo "On this Mac:"
+netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
+if ssh -G torch-job 2>/dev/null | grep -q 'proxycommand.*torch-job-proxy'; then ok "SSH hosts installed (NetID $netid)"
+else fix "SSH hosts for Torch are not set up" "run install.sh"; fi
+
+[ -r "$conf" ] && . "$conf"
+if [ -n "$TORCH_ACCOUNT" ]; then ok "Slurm account $TORCH_ACCOUNT"
+else fix "no Slurm account saved" "run torch-setup"; fi
+
+pub=$HOME/.ssh/id_ed25519.pub
+[ -r "$pub" ] || pub=$(ls "$HOME"/.ssh/id_*.pub 2>/dev/null | head -1)
+if [ -r "$pub" ]; then ok "SSH key ${pub##*/}"
+else fix "no SSH key" "run install.sh"; fi
+
+code=$(command -v code) || for code in \
+    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
+    "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ""; do
+    [ -x "$code" ] && break
+done
+if [ -z "$code" ]; then fix "VS Code not found" "install it from https://code.visualstudio.com, then run install.sh"
+else
+    ok "VS Code ($code)"
+    if "$code" --list-extensions 2>/dev/null | grep -qix 'ms-vscode-remote.remote-ssh'; then ok "Remote - SSH extension"
+    else fix "Remote - SSH extension is not installed" "\"$code\" --install-extension ms-vscode-remote.remote-ssh"; fi
+    missing=
+    for k in remote.SSH.connectTimeout remote.SSH.lockfilesInTmp remote.SSH.useFlock; do
+        grep -qsF "\"$k\"" "$vsset" || missing="$missing $k"
+    done
+    if [ -z "$missing" ]; then ok "VS Code settings"
+    else fix "VS Code settings missing:$missing" "see 'VS Code settings' in the README"; fi
+fi
+
+echo "On Torch:"
+if ! ssh -O check torch 2>/dev/null; then
+    skip "not signed in, so nothing here was checked (run torch-up, then torch-doctor again)"
+else
+    ok "signed in"
+    if [ -r "$pub" ]; then
+        if ssh torch 'grep -qxF "$(cat)" ~/.ssh/authorized_keys 2>/dev/null' < "$pub"; then ok "SSH key registered"
+        else fix "SSH key is not registered on Torch" "run torch-setup"; fi
+    fi
+    if ssh -n torch 'test -L ~/.vscode-server'; then ok "VS Code server is on scratch"
+    else fix "VS Code server is not linked to scratch" "run torch-setup"; fi
+    node=$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n devjob -t RUNNING -o %N" | head -1)
+    if [ -z "$node" ]; then skip "no devjob running, so the hop to a compute node was not tested"
+    elif ssh -n -o BatchMode=yes -o ConnectTimeout=20 torch-job true 2>/dev/null; then ok "can reach devjob on $node with the key"
+    else fix "cannot log in to $node with the key" "run torch-setup; if the key has a passphrase: ssh-add --apple-use-keychain ${pub%.pub}"; fi
+fi
+exit $bad
