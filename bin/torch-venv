@@ -1,0 +1,46 @@
+#!/bin/sh
+# Create a Python environment (.venv) in a project folder on Torch and register it as a Jupyter kernel.
+# Usage: torch-venv <folder>
+# A folder that does not start with / is taken to be under /scratch/<netid>. Safe to re-run.
+# The environment sees the packages that come with the anaconda3 module; anything installed
+# with pip goes into .venv. A requirements.txt in the folder is installed too.
+bin=$(dirname "$0")
+[ -n "$1" ] || { echo "usage: torch-venv <folder>   (e.g. torch-venv myproject)" >&2; exit 1; }
+case $1 in
+    /*) dir=$1 ;;
+    *)  dir=/scratch/$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')/$1 ;;
+esac
+printf '%s\n' "$dir" | grep -Eqx '[A-Za-z0-9_./-]+' ||
+    { echo "torch-venv: use only letters, digits, . _ - and / in the folder name" >&2; exit 1; }
+
+ssh -O check torch 2>/dev/null || "$bin/torch-up"
+ssh -O check torch 2>/dev/null || { echo "torch-venv: sign-in did not complete" >&2; exit 1; }
+
+# Do the work on the devjob node when there is one, to keep pip off the login node.
+host=torch
+[ -n "$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n devjob -t RUNNING -o %N" | head -1)" ] && host=torch-job
+
+ssh "$host" "bash -l -s -- $dir" <<'END'
+dir=$1
+name=$(printf %s "${dir##*/}" | tr -c 'A-Za-z0-9._-' '-')
+type module >/dev/null 2>&1 || . /etc/profile
+set -e
+if module load anaconda3 2>/dev/null; then
+    sys=--system-site-packages
+else
+    sys=
+    echo "note: no anaconda3 module here; using $(command -v python3) with an empty environment"
+fi
+mkdir -p "$dir" && cd "$dir"
+if [ -x .venv/bin/python ]; then
+    echo "environment: $dir/.venv already exists"
+else
+    python3 -m venv $sys .venv
+    echo "environment: created $dir/.venv ($(.venv/bin/python --version))"
+fi
+.venv/bin/python -m pip install -q --disable-pip-version-check ipykernel
+if [ -f requirements.txt ]; then .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt; fi
+.venv/bin/python -m ipykernel install --user --name "$name" --display-name "Python ($name)" >/dev/null
+echo "kernel: registered as \"Python ($name)\""
+echo "To add packages, in a terminal on Torch: $dir/.venv/bin/python -m pip install <package>"
+END

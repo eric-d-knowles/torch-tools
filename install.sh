@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install torch-tools for the current user. Safe to re-run; it repairs a half-finished install.
-# Usage: install.sh [netid] [slurm-account]
+# Usage: install.sh [netid] [slurm-account]   (the account is optional: torch-setup looks it up)
 set -e
 repo=$(cd "$(dirname "$0")" && pwd)
 bindir=$HOME/.local/bin
@@ -21,8 +21,8 @@ mkdir -p "$bindir"
 for f in "$repo"/bin/*; do ln -sf "$f" "$bindir/"; done
 echo "linked commands into $bindir"
 
-# 2. Per-user settings.
-if ! grep -Eqsx 'TORCH_ACCOUNT=[A-Za-z0-9_]+' "$conf"; then
+# 2. Per-user settings. Without an account here, torch-setup looks it up after the first sign-in.
+if [ -n "$2" ] && ! grep -Eqsx 'TORCH_ACCOUNT=[A-Za-z0-9_]+' "$conf"; then
     ask "Slurm account (e.g. torch_pr_123_general)" '[A-Za-z0-9_]+' "$2"
     mkdir -p "$(dirname "$conf")"
     cat > "$conf" <<END
@@ -52,7 +52,7 @@ if ! grep -qs '^Include torch.conf' "$sshmain"; then
     echo "added 'Include torch.conf' to $sshmain"
 fi
 
-# 4. Checks.
+# 4. PATH.
 case ":$PATH:" in *":$bindir:"*) ;; *)
     case ${SHELL##*/} in
         zsh)  rc=$HOME/.zshrc ;;
@@ -69,6 +69,52 @@ case ":$PATH:" in *":$bindir:"*) ;; *)
         echo "added ~/.local/bin to PATH in $rc; open a new terminal window (or run: source $rc)"
     fi ;;
 esac
-command -v code >/dev/null || echo "note: VS Code's 'code' command is not on PATH (Command Palette: Shell Command: Install 'code' command in PATH)"
-ls "$HOME"/.ssh/id_*.pub >/dev/null 2>&1 || echo "note: no SSH key found; see 'SSH key' in the README"
-echo "done. Next: torch-dev"
+
+# 5. SSH key for the hop to compute nodes (torch-setup registers it on Torch).
+if ! ls "$HOME"/.ssh/id_*.pub >/dev/null 2>&1; then
+    echo "creating an SSH key; choose a passphrase, or press ENTER twice for none"
+    if ssh-keygen -q -t ed25519 -f "$HOME/.ssh/id_ed25519"; then
+        ssh-add --apple-use-keychain "$HOME/.ssh/id_ed25519" 2>/dev/null || ssh-add "$HOME/.ssh/id_ed25519" || true
+    else
+        echo "note: no SSH key was created; re-run install.sh to try again"
+    fi
+fi
+
+# 6. VS Code: the 'code' command, the Remote - SSH extension, and three settings.
+code=$(command -v code) || for code in \
+    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
+    "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ""; do
+    [ -x "$code" ] && break
+done
+if [ -z "$code" ]; then
+    echo "note: VS Code not found; install it from https://code.visualstudio.com and re-run install.sh"
+else
+    command -v code >/dev/null || { ln -sf "$code" "$bindir/code"; echo "linked VS Code's 'code' command into $bindir"; }
+    if ! "$code" --list-extensions 2>/dev/null | grep -qix 'ms-vscode-remote.remote-ssh'; then
+        "$code" --install-extension ms-vscode-remote.remote-ssh >/dev/null 2>&1 &&
+            echo "installed the Remote - SSH extension" ||
+            echo "note: could not install the Remote - SSH extension; install it from the Extensions panel"
+    fi
+    vsset="$HOME/Library/Application Support/Code/User/settings.json"
+    missing=
+    for k in remote.SSH.connectTimeout remote.SSH.lockfilesInTmp remote.SSH.useFlock; do
+        grep -qsF "\"$k\"" "$vsset" || missing="$missing $k"
+    done
+    if [ -n "$missing" ]; then
+        # Only an absent or empty settings file is written; one with content is yours to edit.
+        case $(tr -d ' \t\r\n' 2>/dev/null < "$vsset") in
+            ""|"{}")
+                mkdir -p "$(dirname "$vsset")"
+                cat > "$vsset" <<END
+{
+    "remote.SSH.connectTimeout": 120,
+    "remote.SSH.lockfilesInTmp": true,
+    "remote.SSH.useFlock": false
+}
+END
+                echo "wrote VS Code settings to $vsset" ;;
+            *)  echo "note: add the settings under 'VS Code settings' in the README to settings.json (missing:$missing)" ;;
+        esac
+    fi
+fi
+echo "done. Next: torch-dev   (torch-doctor shows what, if anything, is still missing)"

@@ -1,5 +1,8 @@
 # NYU Torch — installed by torch-tools (https://github.com/eric-d-knowles/torch-tools)
 
+# Unlock a key that has a passphrase from the macOS keychain, without asking.
+IgnoreUnknown UseKeychain
+
 Host dtn.torch.hpc.nyu.edu
   User NETID
   StrictHostKeyChecking no
@@ -28,6 +31,8 @@ Host torch login.torch.hpc.nyu.edu
 # Compute nodes by name, through the login node.
 Host cs* cl* gr* ga* gh* gl* gb*
   User NETID
+  AddKeysToAgent yes
+  UseKeychain yes
   ProxyCommand ssh -W %h:%p torch
   ForwardAgent yes
   StrictHostKeyChecking no
@@ -37,6 +42,8 @@ Host cs* cl* gr* ga* gh* gl* gb*
 # Whichever node is running devjob (this is the host VS Code connects to).
 Host torch-job
   User NETID
+  AddKeysToAgent yes
+  UseKeychain yes
   ProxyCommand ~/.local/bin/torch-job-proxy
   ServerAliveInterval 60
   StrictHostKeyChecking no
