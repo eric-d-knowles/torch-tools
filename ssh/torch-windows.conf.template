@@ -1,0 +1,14 @@
+# NYU Torch, the Windows side — installed by torch-tools (https://github.com/eric-d-knowles/torch-tools)
+# Written again each time install.sh runs. The entries used inside WSL are in WSL's ~/.ssh/torch.conf.
+
+# VS Code on Windows connects with Windows' own ssh, which cannot share the signed-in
+# connection that is held inside WSL. This entry hands the tunnel to torch-job-proxy in WSL.
+Host torch-job
+  User NETID
+  IdentityFile ~/.ssh/torch-tools-key
+  IdentitiesOnly yes
+  ProxyCommand C:\Windows\System32\wsl.exe -d DISTRO -u LINUXUSER -e PROXY
+  ServerAliveInterval 60
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR

@@ -1,12 +1,15 @@
 # torch-tools
 
-Small macOS helpers for working on NYU's Torch cluster from local VS Code.
-Sign in once with the Microsoft PIN, hold a compute node with a Slurm job, and
-point VS Code at that node under a fixed host name.
+Small helpers for working on NYU's Torch cluster from local VS Code, on macOS
+or Windows. Sign in once with the Microsoft PIN, hold a compute node with a
+Slurm job, and point VS Code at that node under a fixed host name.
 
 ## Get started
 
 You need [VS Code](https://code.visualstudio.com) installed and your NYU NetID.
+
+### macOS
+
 In Terminal:
 
 ```sh
@@ -20,13 +23,61 @@ Then, in the same window:
 torch-dev myproject
 ```
 
-That opens VS Code on a compute node, in `/scratch/<netid>/myproject`. The
-first run also signs you in (paste the PIN in the browser, then press ENTER in
-Terminal) and finishes the setup on the Torch side. When you are done for the
-day, `torch-job-stop`.
-
 On a Mac that has never used `git`, the first line offers to install Apple's
 command line tools; accept, wait for it to finish, and run the line again.
+
+### Windows
+
+On Windows the tools run inside WSL, the Linux environment that comes with
+Windows 10 and 11. VS Code itself stays an ordinary Windows program; install
+it with the normal Windows installer, not inside WSL.
+
+1. If you do not have WSL yet: right-click the Start button, choose
+   *Terminal (Admin)*, and run
+
+   ```
+   wsl --install
+   ```
+
+   Restart when it asks. After the restart an *Ubuntu* window opens and has
+   you choose a Linux user name and password; they are separate from your
+   Windows and NYU ones.
+
+2. In the Ubuntu window (find it later as *Ubuntu* in the Start menu):
+
+   ```sh
+   git clone https://github.com/eric-d-knowles/torch-tools ~/torch-tools
+   ~/torch-tools/install.sh <netid>
+   ```
+
+   The installer asks for the Linux password once, to install the `expect`
+   package.
+
+3. Then, in the same window:
+
+   ```sh
+   torch-dev myproject
+   ```
+
+Every `torch-` command is typed in the Ubuntu window, not in PowerShell or
+Command Prompt. Keep that window open while you work: Windows may shut WSL
+down when its last window closes, and the sign-in goes with it. If VS Code
+then loses its connection, open Ubuntu and run `torch-dev` again.
+
+**Why WSL.** The tools hold one signed-in SSH connection open and send
+everything through it, so the PIN is needed once and not for every window VS
+Code opens. Windows' own `ssh` cannot share a connection that way; the one in
+WSL can. Ubuntu is the distribution `wsl --install` gives you, and the one the
+installer can add `expect` to by itself. Another distribution works if you
+install `git`, `ssh` and `expect` in it yourself. Clone the tools into the
+Linux home as shown, not onto a Windows drive (`/mnt/c/...`).
+
+### Either way
+
+`torch-dev myproject` opens VS Code on a compute node, in
+`/scratch/<netid>/myproject`. The first run also signs you in (paste the PIN
+in the browser, then press ENTER in the terminal) and finishes the setup on
+the Torch side. When you are done for the day, `torch-job-stop`.
 
 If anything does not work, run `torch-doctor`: it checks each piece and says
 how to fix what is missing.
@@ -37,7 +88,7 @@ how to fix what is missing.
 |---|---|
 | `torch-dev [folder] [sbatch options]` | The whole chain: sign in if needed, start `devjob` if needed, open VS Code on its node. |
 | `torch-venv <folder>` | Create a Python environment in a project folder and register it as a Jupyter kernel. |
-| `torch-doctor` | Check the setup on this Mac and on Torch, and say how to fix what is missing. |
+| `torch-doctor` | Check the setup on this computer and on Torch, and say how to fix what is missing. |
 | `torch-up` | Open the shared SSH connection. Copies the PIN to the clipboard and opens the sign-in page. |
 | `torch-check` / `torch-down` | Report on / close the shared connection. |
 | `torch-job-start [sbatch options]` | Submit `devjob` (unless one is queued or running) and wait until it runs. |
@@ -48,8 +99,8 @@ how to fix what is missing.
 
 A folder that does not start with `/` is taken to be under `/scratch/<netid>`,
 so `torch-dev myproject` and `torch-dev /scratch/<netid>/myproject` are the
-same. Do not write `/scratch/$USER/...` on the Mac: `$USER` there is your Mac
-login, which is usually not your NetID.
+same. Do not write `/scratch/$USER/...` on your own computer: `$USER` there is
+your Mac or Linux login, which is usually not your NetID.
 
 ## Daily use
 
@@ -85,20 +136,30 @@ running `torch-venv myproject` again rebuilds the environment from it.
 
 ## What the setup does
 
-`install.sh`, on the Mac (safe to re-run; it keeps what is already there):
+`install.sh`, on your computer (safe to re-run; it keeps what is already there):
 
 - fetches the current version of the tools, and symlinks the commands into
   `~/.local/bin`,
 - puts `~/.local/bin` on your PATH if it is not there (one line added to
-  `~/.zshrc` or `~/.bash_profile`), and restarts the shell in that window so
-  the commands are found straight away,
+  `~/.zshrc` or `~/.bash_profile`; Ubuntu already has it), and restarts the
+  shell in that window so the commands are found straight away,
 - writes `~/.ssh/torch.conf` and adds `Include torch.conf` to `~/.ssh/config`
   (the previous config is saved as `~/.ssh/config.pre-torch-tools`),
 - creates an SSH key if you have none (the login node uses the Microsoft PIN,
   but the hop to a compute node uses a key),
 - links VS Code's `code` command into `~/.local/bin` if it is not on your
-  PATH, installs the *Remote - SSH* extension, and writes the VS Code settings
-  below if your `settings.json` is absent or empty.
+  PATH (macOS only), installs the *Remote - SSH* extension, and writes the VS
+  Code settings below if your `settings.json` is absent or empty.
+
+On Windows, where all of the above happens inside WSL, it also
+
+- installs `expect` with `apt-get`, if it is missing,
+- writes `torch.conf` in the Windows `.ssh` folder (`C:\Users\<you>\.ssh`) and
+  adds `Include torch.conf` to the `config` there, saving the previous one as
+  `config.pre-torch-tools`. VS Code uses Windows' `ssh`, which reads that
+  folder; the one entry, `torch-job`, passes the connection to WSL,
+- copies your SSH key from WSL to `torch-tools-key` in the same folder, since
+  Windows' `ssh` is what logs in to the compute node.
 
 `torch-setup`, on Torch (run by `torch-dev` the first time):
 
@@ -125,6 +186,9 @@ Open User Settings (JSON)"):
 - The SSH entries turn off host key checking and forward your SSH agent, as in
   the configuration they were derived from. Remove `ForwardAgent yes` from
   `~/.ssh/torch.conf` if you do not use your local keys from the cluster.
+- On Windows, a key with a passphrase works, but nothing remembers the
+  passphrase: VS Code asks for it each time it connects.
 - Update with `torch-update`. It fetches the current version and re-runs the
   installer, which links any commands that are new. An existing `~/.ssh/torch.conf`
-  is kept as it is; delete it before re-running to get the current version.
+  is kept as it is; delete it before re-running to get the current version. (The
+one in the Windows `.ssh` folder is written again each time.)
