@@ -1,17 +1,21 @@
 #!/bin/sh
 # Check each thing torch-dev depends on, and say how to fix whatever is missing.
 # Exit status 0 if nothing needs fixing.
+self=$(readlink "$0") || self=$0
+. "$(dirname "$(dirname "$self")")/lib/local.sh"
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
-vsset="$HOME/Library/Application Support/Code/User/settings.json"
 bad=0
 ok()   { echo "  ok    $1"; }
 fix()  { echo "  FIX   $1"; echo "        -> $2"; bad=1; }
 skip() { echo "  --    $1"; }
 
-echo "On this Mac:"
+echo "On this computer:"
 netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
 if ssh -G torch-job 2>/dev/null | grep -q 'proxycommand.*torch-job-proxy'; then ok "SSH hosts installed (NetID $netid)"
 else fix "SSH hosts for Torch are not set up" "run install.sh"; fi
+
+if command -v expect >/dev/null; then ok "expect (used for the sign-in)"
+else fix "expect is not installed" "sudo apt-get install expect"; fi
 
 [ -r "$conf" ] && . "$conf"
 if [ -n "$TORCH_ACCOUNT" ]; then ok "Slurm account $TORCH_ACCOUNT"
@@ -22,16 +26,26 @@ pub=$HOME/.ssh/id_ed25519.pub
 if [ -r "$pub" ]; then ok "SSH key ${pub##*/}"
 else fix "no SSH key" "run install.sh"; fi
 
-code=$(command -v code) || for code in \
-    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
-    "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ""; do
-    [ -x "$code" ] && break
-done
-if [ -z "$code" ]; then fix "VS Code not found" "install it from https://code.visualstudio.com, then run install.sh"
+# Windows: VS Code uses Windows' own ssh, which needs its own entry for torch-job and a copy of the key.
+hop=ssh
+if [ $os = wsl ]; then
+    winssh=$(windir USERPROFILE)/.ssh
+    hop=$(wslpath -u 'C:\Windows\System32\OpenSSH\ssh.exe')
+    if [ -f "$hop" ]; then ok "Windows has an OpenSSH client"
+    else fix "Windows has no OpenSSH client" "in Windows: Settings > System > Optional features > add 'OpenSSH Client'"; fi
+    if grep -qs '^Host torch-job' "$winssh/torch.conf" && grep -qs '^Include torch.conf' "$winssh/config"
+    then ok "SSH host torch-job installed on the Windows side"
+    else fix "SSH host torch-job is not set up on the Windows side" "run install.sh"; fi
+    if [ -r "$pub" ] && cmp -s "${pub%.pub}" "$winssh/torch-tools-key"; then ok "SSH key copied to the Windows side"
+    else fix "the Windows side has no copy of the SSH key" "run install.sh"; fi
+fi
+
+if ! find_code; then fix "VS Code not found" "install it from https://code.visualstudio.com, then run install.sh"
 else
     ok "VS Code ($code)"
-    if "$code" --list-extensions 2>/dev/null | grep -qix 'ms-vscode-remote.remote-ssh'; then ok "Remote - SSH extension"
-    else fix "Remote - SSH extension is not installed" "\"$code\" --install-extension ms-vscode-remote.remote-ssh"; fi
+    if run_code --list-extensions 2>/dev/null | tr -d '\r' | grep -qix 'ms-vscode-remote.remote-ssh'; then ok "Remote - SSH extension"
+    else fix "Remote - SSH extension is not installed" "run install.sh, or install it from the Extensions panel in VS Code"; fi
+    vsset=$(vscode_settings)
     missing=
     for k in remote.SSH.connectTimeout remote.SSH.lockfilesInTmp remote.SSH.useFlock; do
         grep -qsF "\"$k\"" "$vsset" || missing="$missing $k"
@@ -52,8 +66,11 @@ else
     if ssh -n torch 'test -L ~/.vscode-server'; then ok "VS Code server is on scratch"
     else fix "VS Code server is not linked to scratch" "run torch-setup"; fi
     node=$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n devjob -t RUNNING -o %N" | head -1)
+    # On Windows the hop is made with Windows' ssh, as VS Code makes it.
+    if [ $os = wsl ]; then hint="a key with a passphrase cannot be tested here: VS Code asks for the passphrase when it connects"
+    else hint="if the key has a passphrase: ssh-add --apple-use-keychain ${pub%.pub}"; fi
     if [ -z "$node" ]; then skip "no devjob running, so the hop to a compute node was not tested"
-    elif ssh -n -o BatchMode=yes -o ConnectTimeout=20 torch-job true 2>/dev/null; then ok "can reach devjob on $node with the key"
-    else fix "cannot log in to $node with the key" "run torch-setup; if the key has a passphrase: ssh-add --apple-use-keychain ${pub%.pub}"; fi
+    elif "$hop" -n -o BatchMode=yes -o ConnectTimeout=20 torch-job true 2>/dev/null; then ok "can reach devjob on $node with the key"
+    else fix "cannot log in to $node with the key" "run torch-setup; $hint"; fi
 fi
 exit $bad

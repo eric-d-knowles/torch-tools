@@ -1,14 +1,25 @@
 #!/usr/bin/expect -f
 # Open the shared SSH connection to Torch: copy the Microsoft device PIN and open the sign-in page.
 if {![catch {exec ssh -O check torch 2>/dev/null}]} { puts "torch: already connected"; exit }
+# Inside WSL, the clipboard and the browser are Windows programs.
+if {[info exists env(WSL_DISTRO_NAME)]} {
+    set sys32 [exec wslpath -u {C:\Windows\System32}]
+    set copy [list $sys32/clip.exe]
+    set open [list $sys32/rundll32.exe url.dll,FileProtocolHandler]
+} else {
+    set copy pbcopy
+    set open open
+}
 set timeout 300
 spawn ssh -fN torch
 expect {
     -re {PIN "?([A-Z0-9]+)"? at "?(https://[^\s"]+)} {
         set code $expect_out(1,string)
-        exec pbcopy << $code
-        exec open $expect_out(2,string)
-        puts "\n>>> PIN $code copied to the clipboard: paste it in the browser, finish signing in, then press ENTER here\n"
+        set url $expect_out(2,string)
+        # Neither helper is allowed to end the sign-in: the PIN and the page are printed either way.
+        if {[catch {exec {*}$copy << $code}]} { set how "type PIN $code" } else { set how "PIN $code is on the clipboard: paste it" }
+        catch {exec {*}$open $url}
+        puts "\n>>> $how at $url, finish signing in, then press ENTER here\n"
     }
     eof { puts stderr "torch: ssh exited before the sign-in prompt (run 'ssh -v torch' to see why)"; exit 1 }
 }

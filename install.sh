@@ -1,13 +1,25 @@
 #!/bin/sh
-# Install torch-tools for the current user. Safe to re-run; it repairs a half-finished install.
+# Install torch-tools for the current user, on macOS or on Windows inside WSL.
+# Safe to re-run; it repairs a half-finished install.
 # Usage: install.sh [netid] [slurm-account]   (the account is optional: torch-setup looks it up)
 set -e
 repo=$(cd "$(dirname "$0")" && pwd)
+case $(uname -s) in MINGW*|MSYS*|CYGWIN*)
+    echo "install.sh: on Windows, torch-tools runs inside WSL, not here; see 'Windows' in the README" >&2; exit 1 ;;
+esac
 
 # 0. Bring the tools up to date first, then start over with the new copy of this script.
 if [ -z "$TORCH_TOOLS_PULLED" ] && [ -d "$repo/.git" ]; then
     git -C "$repo" pull -q --ff-only 2>/dev/null || echo "note: could not check for updates; installing the copy that is here"
     TORCH_TOOLS_PULLED=1 exec "$repo/install.sh" "$@"
+fi
+. "$repo/lib/local.sh"
+if [ $os = wsl ]; then
+    case $repo in /mnt/[a-z]/*)
+        echo "install.sh: $repo is on a Windows drive; clone torch-tools into your Linux home instead (~/torch-tools)" >&2; exit 1 ;;
+    esac
+    winhome=$(windir USERPROFILE) && [ -d "$winhome" ] ||
+        { echo "install.sh: cannot reach Windows from here; is Windows interop turned off in this WSL?" >&2; exit 1; }
 fi
 bindir=$HOME/.local/bin
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
@@ -20,6 +32,17 @@ ask() {  # ask <prompt> <pattern> <initial value>; the checked answer is left in
         [ -z "$answer" ] || echo "  '$answer' does not look right; type just the value and press ENTER" >&2
         printf '%s: ' "$1"; read -r answer || exit 1
     done
+}
+
+include_torch() {  # include_torch <ssh config>: put "Include torch.conf" at its top, keeping a copy of the old file
+    if grep -qs '^Include torch.conf' "$1"; then return; fi
+    if grep -qs -E '^Host .*\btorch' "$1"; then
+        echo "note: $1 already has Torch host entries; torch.conf now takes precedence, and the old ones can be deleted"
+    fi
+    if [ -e "$1" ]; then cp "$1" "$1.pre-torch-tools"; fi
+    { echo "Include torch.conf"; echo; cat "$1" 2>/dev/null || true; } > "$1.new"
+    mv "$1.new" "$1"
+    echo "added 'Include torch.conf' to $1"
 }
 
 # 1. Commands: symlinks, so "git pull" updates them in place.
@@ -48,15 +71,7 @@ if ! grep -qs '^Host torch-job' "$sshconf"; then
     mv "$sshconf.new" "$sshconf" && chmod 600 "$sshconf"
     echo "wrote $sshconf"
 fi
-if ! grep -qs '^Include torch.conf' "$sshmain"; then
-    if grep -qs -E '^Host .*\btorch' "$sshmain"; then
-        echo "note: $sshmain already has Torch host entries; torch.conf now takes precedence, and the old ones can be deleted"
-    fi
-    [ -e "$sshmain" ] && cp "$sshmain" "$sshmain.pre-torch-tools"
-    { echo "Include torch.conf"; echo; cat "$sshmain" 2>/dev/null || true; } > "$sshmain.new"
-    mv "$sshmain.new" "$sshmain" && chmod 600 "$sshmain"
-    echo "added 'Include torch.conf' to $sshmain"
-fi
+include_torch "$sshmain" && chmod 600 "$sshmain"
 
 # 4. PATH: make sure a new shell finds the commands, then (at the end) give this window one.
 needshell=
@@ -77,32 +92,59 @@ case ":$PATH:" in *":$bindir:"*) ;; *)
     fi ;;
 esac
 
-# 5. SSH key for the hop to compute nodes (torch-setup registers it on Torch).
+# 5. expect drives the sign-in (torch-up). macOS comes with it; Ubuntu does not.
+if ! command -v expect >/dev/null; then
+    if command -v apt-get >/dev/null; then
+        echo "installing 'expect', which runs the sign-in; this may ask for your Ubuntu password"
+        sudo sh -c 'apt-get update -qq && apt-get install -y -qq expect' >/dev/null ||
+            echo "note: could not install expect; run: sudo apt-get update && sudo apt-get install expect"
+    else
+        echo "note: install 'expect' with your package manager; the sign-in needs it"
+    fi
+fi
+
+# 6. SSH key for the hop to compute nodes (torch-setup registers it on Torch).
 if ! ls "$HOME"/.ssh/id_*.pub >/dev/null 2>&1; then
     echo "creating an SSH key; choose a passphrase, or press ENTER twice for none"
     if ssh-keygen -q -t ed25519 -f "$HOME/.ssh/id_ed25519"; then
-        ssh-add --apple-use-keychain "$HOME/.ssh/id_ed25519" 2>/dev/null || ssh-add "$HOME/.ssh/id_ed25519" || true
+        # Hand the key to the agent, where there is one (WSL starts none).
+        ssh-add --apple-use-keychain "$HOME/.ssh/id_ed25519" 2>/dev/null ||
+            { [ -z "$SSH_AUTH_SOCK" ] || ssh-add "$HOME/.ssh/id_ed25519" || true; }
     else
         echo "note: no SSH key was created; re-run install.sh to try again"
     fi
 fi
 
-# 6. VS Code: the 'code' command, the Remote - SSH extension, and three settings.
-code=$(command -v code) || for code in \
-    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
-    "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ""; do
-    [ -x "$code" ] && break
-done
+# 7. Windows: VS Code there connects with Windows' own ssh, which reads Windows' own ~/.ssh.
+#    Give it an entry for torch-job that tunnels through WSL, and a copy of the key.
+if [ $os = wsl ]; then
+    winssh=$winhome/.ssh
+    mkdir -p "$winssh"
+    netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
+    sed -e "s/NETID/$netid/" -e "s/DISTRO/$WSL_DISTRO_NAME/" -e "s/LINUXUSER/$(id -un)/" \
+        -e "s|PROXY|$bindir/torch-job-proxy|" "$repo/ssh/torch-windows.conf.template" > "$winssh/torch.conf"
+    echo "wrote $winssh/torch.conf"
+    include_torch "$winssh/config"
+    key=$HOME/.ssh/id_ed25519
+    [ -r "$key" ] || { key=$(ls "$HOME"/.ssh/id_*.pub 2>/dev/null | head -1); key=${key%.pub}; }
+    if [ -r "$key" ] && ! cmp -s "$key" "$winssh/torch-tools-key"; then
+        cp "$key" "$winssh/torch-tools-key"
+        echo "copied the SSH key to $winssh/torch-tools-key"
+    fi
+fi
+
+# 8. VS Code: the 'code' command, the Remote - SSH extension, and three settings.
+find_code || true
 if [ -z "$code" ]; then
     echo "note: VS Code not found; install it from https://code.visualstudio.com and re-run install.sh"
 else
-    command -v code >/dev/null || { ln -sf "$code" "$bindir/code"; echo "linked VS Code's 'code' command into $bindir"; }
-    if ! "$code" --list-extensions 2>/dev/null | grep -qix 'ms-vscode-remote.remote-ssh'; then
-        "$code" --install-extension ms-vscode-remote.remote-ssh >/dev/null 2>&1 &&
+    [ $os = wsl ] || command -v code >/dev/null || { ln -sf "$code" "$bindir/code"; echo "linked VS Code's 'code' command into $bindir"; }
+    if ! run_code --list-extensions 2>/dev/null | tr -d '\r' | grep -qix 'ms-vscode-remote.remote-ssh'; then
+        run_code --install-extension ms-vscode-remote.remote-ssh >/dev/null 2>&1 &&
             echo "installed the Remote - SSH extension" ||
             echo "note: could not install the Remote - SSH extension; install it from the Extensions panel"
     fi
-    vsset="$HOME/Library/Application Support/Code/User/settings.json"
+    vsset=$(vscode_settings)
     missing=
     for k in remote.SSH.connectTimeout remote.SSH.lockfilesInTmp remote.SSH.useFlock; do
         grep -qsF "\"$k\"" "$vsset" || missing="$missing $k"
@@ -126,7 +168,7 @@ END
 fi
 echo "done. Next: torch-dev   (torch-doctor shows what, if anything, is still missing)"
 
-# 7. This window was opened before the PATH change, so hand it a fresh shell that has it.
+# 9. This window was opened before the PATH change, so hand it a fresh shell that has it.
 if [ -n "$needshell" ]; then
     if [ -t 0 ] && [ -t 1 ]; then
         echo "starting a fresh shell in this window so the torch commands are found"
