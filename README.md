@@ -20,7 +20,7 @@ git clone https://github.com/eric-d-knowles/torch-tools ~/torch-tools
 Then, in the same window:
 
 ```sh
-torch-dev myproject
+torch-code myproject
 ```
 
 On a Mac that has never used `git`, the first line offers to install Apple's
@@ -56,13 +56,13 @@ it with the normal Windows installer, not inside WSL.
 3. Then, in the same window:
 
    ```sh
-   torch-dev myproject
+   torch-code myproject
    ```
 
 Every `torch-` command is typed in the Ubuntu window, not in PowerShell or
 Command Prompt. Keep that window open while you work: Windows may shut WSL
 down when its last window closes, and the sign-in goes with it. If VS Code
-then loses its connection, open Ubuntu and run `torch-dev` again.
+then loses its connection, open Ubuntu and run `torch-code` again.
 
 **Why WSL.** The tools hold one signed-in SSH connection open and send
 everything through it, so the PIN is needed once and not for every window VS
@@ -74,7 +74,7 @@ Linux home as shown, not onto a Windows drive (`/mnt/c/...`).
 
 ### Either way
 
-`torch-dev myproject` opens VS Code on a compute node, in
+`torch-code myproject` opens VS Code on a compute node, in
 `/scratch/<netid>/myproject`. The first run also signs you in (paste the PIN
 in the browser, then press ENTER in the terminal) and finishes the setup on
 the Torch side. When you are done for the day, `torch-job-stop`.
@@ -86,8 +86,8 @@ how to fix what is missing.
 
 | Command | What it does |
 |---|---|
-| `torch-dev [folder] [sbatch options]` | The whole chain: sign in if needed, start `devjob` if needed, open VS Code on its node. |
-| `torch-ssh [sbatch options] [command]` | The same chain, ending in a terminal on the node instead of VS Code. `torch-ssh --login` goes to the login node. |
+| `torch-code [folder] [sbatch options]` | The whole chain: sign in if needed, start `devjob` if needed, open VS Code on its node. |
+| `torch-shell [sbatch options] [command]` | The same chain, ending in a terminal on the node instead of VS Code. `torch-shell --login` goes to the login node. |
 | `torch-venv <folder>` | Create a Python environment in a project folder and register it as a Jupyter kernel. |
 | `torch-doctor` | Check the setup on this computer and on Torch, and say how to fix what is missing. |
 | `torch-up` | Open the shared SSH connection. Copies the PIN to the clipboard and opens the sign-in page. |
@@ -95,37 +95,37 @@ how to fix what is missing.
 | `torch-job-start [sbatch options]` | Submit `devjob` (unless one is queued or running) and wait until it runs. |
 | `torch-job-stop` | Cancel `devjob`. Other jobs are not touched. |
 | `torch-update` | Fetch the current version of these tools and re-run the installer. |
-| `torch-setup` | The Torch side of the setup. `torch-dev` runs it the first time; safe to re-run. |
+| `torch-setup` | The Torch side of the setup. `torch-code` runs it the first time; safe to re-run. |
 | `torch-job-proxy` | Used by SSH for `Host torch-job`; not run by hand. |
 
 A folder that does not start with `/` is taken to be under `/scratch/<netid>`,
-so `torch-dev myproject` and `torch-dev /scratch/<netid>/myproject` are the
+so `torch-code myproject` and `torch-code /scratch/<netid>/myproject` are the
 same. Do not write `/scratch/$USER/...` on your own computer: `$USER` there is
 your Mac or Linux login, which is usually not your NetID.
 
 ## Daily use
 
 ```sh
-torch-dev myproject      # start of the day
+torch-code myproject      # start of the day
 torch-job-stop           # when you are done
 ```
 
 `devjob` is a placeholder job (`sleep infinity`) that holds the node until its
 time limit. Change the defaults in `~/.config/torch/config`, or override them
-per run: `torch-dev myproject --time=4:00:00 --gres=gpu:1`. Options are ignored
+per run: `torch-code myproject --time=4:00:00 --gres=gpu:1`. Options are ignored
 when an existing `devjob` is reused; run `torch-job-stop` first to get a
 different allocation.
 
 ## A terminal on the node
 
 ```sh
-torch-ssh                    # a shell on the devjob node
-torch-ssh nvidia-smi         # run one command there
-torch-ssh --login            # a shell on the login node
+torch-shell                    # a shell on the devjob node
+torch-shell nvidia-smi         # run one command there
+torch-shell --login            # a shell on the login node
 ```
 
-Like `torch-dev`, `torch-ssh` signs in and starts `devjob` first if it has to,
-and takes the same sbatch options: `torch-ssh --gres=gpu:1`. Write them as
+Like `torch-code`, `torch-shell` signs in and starts `devjob` first if it has to,
+and takes the same sbatch options: `torch-shell --gres=gpu:1`. Write them as
 `--name=value`; the first argument that does not start with `-` begins the
 command to run. `--login` needs no job.
 
@@ -179,7 +179,7 @@ On Windows, where all of the above happens inside WSL, it also
 - copies your SSH key from WSL to `torch-tools-key` in the same folder, since
   Windows' `ssh` is what logs in to the compute node.
 
-`torch-setup`, on Torch (run by `torch-dev` the first time):
+`torch-setup`, on Torch (run by `torch-code` the first time):
 
 - looks up your Slurm account and saves it in `~/.config/torch/config`; it
   asks only if you have more than one, or none can be found,

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check each thing torch-dev depends on, and say how to fix whatever is missing.
+# Check each thing torch-code depends on, and say how to fix whatever is missing.
 # Exit status 0 if nothing needs fixing.
 self=$(readlink "$0") || self=$0
 . "$(dirname "$(dirname "$self")")/lib/local.sh"
