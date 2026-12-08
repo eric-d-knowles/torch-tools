@@ -44,5 +44,4 @@ fi
 if [ -f requirements.txt ]; then .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt; fi
 .venv/bin/python -m ipykernel install --user --name "$name" --display-name "Python ($name)" >/dev/null
 echo "kernel: registered as \"Python ($name)\""
-echo "To add packages, in a terminal on Torch: $dir/.venv/bin/python -m pip install <package>"
 END
