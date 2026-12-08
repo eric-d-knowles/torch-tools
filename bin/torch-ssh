@@ -1,0 +1,25 @@
+#!/bin/sh
+# Open a terminal on the node running devjob: sign in if needed, start devjob if needed.
+# Usage: torch-ssh [sbatch options] [command]     on the devjob node
+#        torch-ssh --login [command]              on the login node
+# Arguments that start with - go to sbatch (write them as --name=value); the first one that
+# does not starts a command to run there in place of a shell, e.g. torch-ssh nvidia-smi
+bin=$(dirname "$0")
+stamp=${XDG_CONFIG_HOME:-$HOME/.config}/torch/setup-done
+
+host=torch-job opts=
+if [ "$1" = --login ]; then
+    host=torch; shift
+else
+    while :; do
+        case $1 in -*) opts="$opts $1"; shift ;; *) break ;; esac
+    done
+fi
+
+ssh -O check torch 2>/dev/null || "$bin/torch-up"
+ssh -O check torch 2>/dev/null || { echo "torch-ssh: sign-in did not complete" >&2; exit 1; }
+if [ $host = torch-job ]; then
+    [ -e "$stamp" ] || "$bin/torch-setup" || exit 1
+    "$bin/torch-job-start" $opts || exit 1
+fi
+exec ssh "$host" "$@"
