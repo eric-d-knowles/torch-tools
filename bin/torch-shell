@@ -19,7 +19,8 @@ fi
 ssh -O check torch 2>/dev/null || "$bin/torch-up"
 ssh -O check torch 2>/dev/null || { echo "torch-shell: sign-in did not complete" >&2; exit 1; }
 if [ $host = torch-job ]; then
-    [ -e "$stamp" ] || "$bin/torch-setup" || exit 1
-    "$bin/torch-job-start" $opts || exit 1
+    # Progress goes to stderr, so that stdout carries only what the command prints.
+    [ -e "$stamp" ] || "$bin/torch-setup" >&2 || exit 1
+    "$bin/torch-job-start" $opts >&2 || exit 1
 fi
 exec ssh "$host" "$@"
