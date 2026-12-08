@@ -20,14 +20,14 @@ if ! printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; then
         *) echo "you have more than one Slurm account:"; printf '%s\n' "$accounts" | sed 's/^/  /' ;;
     esac
     until printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; do
-        printf 'Slurm account to use for devjob (e.g. torch_pr_123_general): '
+        printf 'Slurm account to use for torch-tools-dev (e.g. torch_pr_123_general): '
         read -r TORCH_ACCOUNT || exit 1
     done
     mkdir -p "$confdir"
     cat > "$conf" <<END
 # Settings for torch-tools.
 TORCH_ACCOUNT=$TORCH_ACCOUNT
-# Default resources for devjob; arguments to torch-job-start / torch-code override these.
+# Default resources for torch-tools-dev; arguments to torch-job-start / torch-code override these.
 TORCH_SBATCH_DEFAULTS="${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}"
 END
     echo "account: $TORCH_ACCOUNT (saved in $conf)"

@@ -39,7 +39,7 @@ Host cs* cl* gr* ga* gh* gl* gb*
   UserKnownHostsFile /dev/null
   LogLevel ERROR
 
-# Whichever node is running devjob (this is the host VS Code connects to).
+# Whichever node is running torch-tools-dev (this is the host VS Code connects to).
 Host torch-job
   User NETID
   AddKeysToAgent yes

@@ -86,14 +86,14 @@ how to fix what is missing.
 
 | Command | What it does |
 |---|---|
-| `torch-code [folder] [sbatch options]` | The whole chain: sign in if needed, start `devjob` if needed, open VS Code on its node. |
+| `torch-code [folder] [sbatch options]` | The whole chain: sign in if needed, start `torch-tools-dev` if needed, open VS Code on its node. |
 | `torch-shell [sbatch options] [command]` | The same chain, ending in a terminal on the node instead of VS Code. `torch-shell --login` goes to the login node. |
 | `torch-venv <folder>` | Create a Python environment in a project folder and register it as a Jupyter kernel. |
 | `torch-doctor` | Check the setup on this computer and on Torch, and say how to fix what is missing. |
 | `torch-up` | Open the shared SSH connection. Copies the PIN to the clipboard and opens the sign-in page. |
 | `torch-check` / `torch-down` | Report on / close the shared connection. |
-| `torch-job-start [sbatch options]` | Submit `devjob` (unless one is queued or running) and wait until it runs. |
-| `torch-job-stop` | Cancel `devjob`. Other jobs are not touched. |
+| `torch-job-start [sbatch options]` | Submit `torch-tools-dev` (unless one is queued or running) and wait until it runs. |
+| `torch-job-stop` | Cancel `torch-tools-dev`. Other jobs are not touched. |
 | `torch-update` | Fetch the current version of these tools and re-run the installer. |
 | `torch-setup` | The Torch side of the setup. `torch-code` runs it the first time; safe to re-run. |
 | `torch-job-proxy` | Used by SSH for `Host torch-job`; not run by hand. |
@@ -110,21 +110,21 @@ torch-code myproject      # start of the day
 torch-job-stop           # when you are done
 ```
 
-`devjob` is a placeholder job (`sleep infinity`) that holds the node until its
+`torch-tools-dev` is a placeholder job (`sleep infinity`) that holds the node until its
 time limit. Change the defaults in `~/.config/torch/config`, or override them
 per run: `torch-code myproject --time=4:00:00 --gres=gpu:1`. Options are ignored
-when an existing `devjob` is reused; run `torch-job-stop` first to get a
+when an existing `torch-tools-dev` is reused; run `torch-job-stop` first to get a
 different allocation.
 
 ## A terminal on the node
 
 ```sh
-torch-shell                    # a shell on the devjob node
+torch-shell                    # a shell on the torch-tools-dev node
 torch-shell nvidia-smi         # run one command there
 torch-shell --login            # a shell on the login node
 ```
 
-Like `torch-code`, `torch-shell` signs in and starts `devjob` first if it has to,
+Like `torch-code`, `torch-shell` signs in and starts `torch-tools-dev` first if it has to,
 and takes the same sbatch options: `torch-shell --gres=gpu:1`. Write them as
 `--name=value`; the first argument that does not start with `-` begins the
 command to run. `--login` needs no job.

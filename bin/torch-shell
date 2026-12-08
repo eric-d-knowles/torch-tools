@@ -1,6 +1,6 @@
 #!/bin/sh
-# Open a terminal on the node running devjob: sign in if needed, start devjob if needed.
-# Usage: torch-shell [sbatch options] [command]     on the devjob node
+# Open a terminal on the node running torch-tools-dev: sign in if needed, start torch-tools-dev if needed.
+# Usage: torch-shell [sbatch options] [command]     on the torch-tools-dev node
 #        torch-shell --login [command]              on the login node
 # Arguments that start with - go to sbatch (write them as --name=value); the first one that
 # does not starts a command to run there in place of a shell, e.g. torch-shell nvidia-smi
