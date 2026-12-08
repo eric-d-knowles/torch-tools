@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sign in to Torch if needed, start devjob if needed, then open VS Code on its node.
-# Usage: torch-dev [folder] [sbatch options]
+# Usage: torch-code [folder] [sbatch options]
 # A folder that does not start with / is taken to be under /scratch/<netid>.
 bin=$(dirname "$0")
 self=$(readlink "$0") || self=$0
@@ -8,11 +8,11 @@ self=$(readlink "$0") || self=$0
 stamp=${XDG_CONFIG_HOME:-$HOME/.config}/torch/setup-done
 
 # Find VS Code before a job is submitted, so a missing 'code' command cannot strand a running job.
-find_code || { echo "torch-dev: VS Code not found; install it from https://code.visualstudio.com and re-run" >&2; exit 1; }
+find_code || { echo "torch-code: VS Code not found; install it from https://code.visualstudio.com and re-run" >&2; exit 1; }
 
 case $1 in
     "$HOME"/*|/mnt/[a-z]/*)
-               echo "torch-dev: $1 is a folder on this computer; give a folder on Torch (e.g. torch-dev myproject)" >&2; exit 1 ;;
+               echo "torch-code: $1 is a folder on this computer; give a folder on Torch (e.g. torch-code myproject)" >&2; exit 1 ;;
     /*)        dir=$1; shift ;;
     ""|-*)     ;;
     *)         netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
@@ -20,11 +20,11 @@ case $1 in
 esac
 # On Windows the folder passes through cmd.exe, which gives other characters a meaning of their own.
 if [ $os = wsl ] && [ -n "$dir" ] && ! printf '%s\n' "$dir" | grep -Eqx '[A-Za-z0-9_./-]+'; then
-    echo "torch-dev: use only letters, digits, . _ - and / in the folder name" >&2; exit 1
+    echo "torch-code: use only letters, digits, . _ - and / in the folder name" >&2; exit 1
 fi
 
 ssh -O check torch 2>/dev/null || "$bin/torch-up"
-ssh -O check torch 2>/dev/null || { echo "torch-dev: sign-in did not complete" >&2; exit 1; }
+ssh -O check torch 2>/dev/null || { echo "torch-code: sign-in did not complete" >&2; exit 1; }
 [ -e "$stamp" ] || "$bin/torch-setup" || exit 1
 "$bin/torch-job-start" "$@" || exit 1
 run_code --remote ssh-remote+torch-job ${dir:+"$dir"}

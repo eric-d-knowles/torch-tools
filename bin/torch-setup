@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-time setup on the Torch side: find the Slurm account, register the SSH key, and
-# put the VS Code server on scratch. Run automatically by torch-dev the first time; safe to re-run.
+# put the VS Code server on scratch. Run automatically by torch-code the first time; safe to re-run.
 bin=$(dirname "$0")
 confdir=${XDG_CONFIG_HOME:-$HOME/.config}/torch
 conf=$confdir/config
@@ -27,7 +27,7 @@ if ! printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; then
     cat > "$conf" <<END
 # Settings for torch-tools.
 TORCH_ACCOUNT=$TORCH_ACCOUNT
-# Default resources for devjob; arguments to torch-job-start / torch-dev override these.
+# Default resources for devjob; arguments to torch-job-start / torch-code override these.
 TORCH_SBATCH_DEFAULTS="${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}"
 END
     echo "account: $TORCH_ACCOUNT (saved in $conf)"

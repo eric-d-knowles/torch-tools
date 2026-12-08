@@ -48,6 +48,12 @@ include_torch() {  # include_torch <ssh config>: put "Include torch.conf" at its
 # 1. Commands: symlinks, so "git pull" updates them in place.
 mkdir -p "$bindir"
 for f in "$repo"/bin/*; do ln -sf "$f" "$bindir/"; done
+# A command that has been renamed or removed leaves a link to nothing; clear those away.
+for f in "$bindir"/torch-*; do
+    if [ -L "$f" ] && [ ! -e "$f" ]; then
+        case $(readlink "$f") in "$repo"/bin/*) rm -f "$f" ;; esac
+    fi
+done
 echo "linked commands into $bindir"
 
 # 2. Per-user settings. Without an account here, torch-setup looks it up after the first sign-in.
@@ -57,7 +63,7 @@ if [ -n "$2" ] && ! grep -Eqsx 'TORCH_ACCOUNT=[A-Za-z0-9_]+' "$conf"; then
     cat > "$conf" <<END
 # Settings for torch-tools.
 TORCH_ACCOUNT=$answer
-# Default resources for devjob; arguments to torch-job-start / torch-dev override these.
+# Default resources for devjob; arguments to torch-job-start / torch-code override these.
 TORCH_SBATCH_DEFAULTS="--time=8:00:00 --cpus-per-task=16 --mem=64G"
 END
     echo "wrote $conf"
@@ -166,7 +172,7 @@ END
         esac
     fi
 fi
-echo "done. Next: torch-dev   (torch-doctor shows what, if anything, is still missing)"
+echo "done. Next: torch-code   (torch-doctor shows what, if anything, is still missing)"
 
 # 9. This window was opened before the PATH change, so hand it a fresh shell that has it.
 if [ -n "$needshell" ]; then
@@ -174,5 +180,5 @@ if [ -n "$needshell" ]; then
         echo "starting a fresh shell in this window so the torch commands are found"
         exec "$SHELL" -l
     fi
-    echo "open a new terminal window before running torch-dev"
+    echo "open a new terminal window before running torch-code"
 fi
