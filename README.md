@@ -87,6 +87,7 @@ how to fix what is missing.
 | Command | What it does |
 |---|---|
 | `torch-dev [folder] [sbatch options]` | The whole chain: sign in if needed, start `devjob` if needed, open VS Code on its node. |
+| `torch-ssh [sbatch options] [command]` | The same chain, ending in a terminal on the node instead of VS Code. `torch-ssh --login` goes to the login node. |
 | `torch-venv <folder>` | Create a Python environment in a project folder and register it as a Jupyter kernel. |
 | `torch-doctor` | Check the setup on this computer and on Torch, and say how to fix what is missing. |
 | `torch-up` | Open the shared SSH connection. Copies the PIN to the clipboard and opens the sign-in page. |
@@ -114,6 +115,23 @@ time limit. Change the defaults in `~/.config/torch/config`, or override them
 per run: `torch-dev myproject --time=4:00:00 --gres=gpu:1`. Options are ignored
 when an existing `devjob` is reused; run `torch-job-stop` first to get a
 different allocation.
+
+## A terminal on the node
+
+```sh
+torch-ssh                    # a shell on the devjob node
+torch-ssh nvidia-smi         # run one command there
+torch-ssh --login            # a shell on the login node
+```
+
+Like `torch-dev`, `torch-ssh` signs in and starts `devjob` first if it has to,
+and takes the same sbatch options: `torch-ssh --gres=gpu:1`. Write them as
+`--name=value`; the first argument that does not start with `-` begins the
+command to run. `--login` needs no job.
+
+Underneath, these are `ssh torch-job` and `ssh torch`, which also work by
+themselves once you are signed in and the job is running, as does `ssh <node>`
+for a compute node by name.
 
 ## Python and Jupyter
 
