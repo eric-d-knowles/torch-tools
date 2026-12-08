@@ -16,9 +16,9 @@ printf '%s\n' "$dir" | grep -Eqx '[A-Za-z0-9_./-]+' ||
 ssh -O check torch 2>/dev/null || "$bin/torch-up"
 ssh -O check torch 2>/dev/null || { echo "torch-venv: sign-in did not complete" >&2; exit 1; }
 
-# Do the work on the devjob node when there is one, to keep pip off the login node.
+# Do the work on the torch-tools-dev node when there is one, to keep pip off the login node.
 host=torch
-[ -n "$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n devjob -t RUNNING -o %N" | head -1)" ] && host=torch-job
+[ -n "$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n torch-tools-dev -t RUNNING -o %N" | head -1)" ] && host=torch-job
 
 ssh "$host" "bash -l -s -- $dir" <<'END'
 dir=$1

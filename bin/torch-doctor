@@ -65,12 +65,12 @@ else
     fi
     if ssh -n torch 'test -L ~/.vscode-server'; then ok "VS Code server is on scratch"
     else fix "VS Code server is not linked to scratch" "run torch-setup"; fi
-    node=$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n devjob -t RUNNING -o %N" | head -1)
+    node=$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n torch-tools-dev -t RUNNING -o %N" | head -1)
     # On Windows the hop is made with Windows' ssh, as VS Code makes it.
     if [ $os = wsl ]; then hint="a key with a passphrase cannot be tested here: VS Code asks for the passphrase when it connects"
     else hint="if the key has a passphrase: ssh-add --apple-use-keychain ${pub%.pub}"; fi
-    if [ -z "$node" ]; then skip "no devjob running, so the hop to a compute node was not tested"
-    elif "$hop" -n -o BatchMode=yes -o ConnectTimeout=20 torch-job true 2>/dev/null; then ok "can reach devjob on $node with the key"
+    if [ -z "$node" ]; then skip "no torch-tools-dev running, so the hop to a compute node was not tested"
+    elif "$hop" -n -o BatchMode=yes -o ConnectTimeout=20 torch-job true 2>/dev/null; then ok "can reach torch-tools-dev on $node with the key"
     else fix "cannot log in to $node with the key" "run torch-setup; $hint"; fi
 fi
 exit $bad

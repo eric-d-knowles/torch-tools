@@ -63,7 +63,7 @@ if [ -n "$2" ] && ! grep -Eqsx 'TORCH_ACCOUNT=[A-Za-z0-9_]+' "$conf"; then
     cat > "$conf" <<END
 # Settings for torch-tools.
 TORCH_ACCOUNT=$answer
-# Default resources for devjob; arguments to torch-job-start / torch-code override these.
+# Default resources for torch-tools-dev; arguments to torch-job-start / torch-code override these.
 TORCH_SBATCH_DEFAULTS="--time=8:00:00 --cpus-per-task=16 --mem=64G"
 END
     echo "wrote $conf"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sign in to Torch if needed, start devjob if needed, then open VS Code on its node.
+# Sign in to Torch if needed, start torch-tools-dev if needed, then open VS Code on its node.
 # Usage: torch-code [folder] [sbatch options]
 # A folder that does not start with / is taken to be under /scratch/<netid>.
 bin=$(dirname "$0")
