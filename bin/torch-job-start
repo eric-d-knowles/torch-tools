@@ -18,7 +18,7 @@ fi
 while :; do
     s=$(state)
     case $s in
-        RUNNING*) set -- $s; echo "devjob: running on $2 (connect VS Code to torch-job)"; exit 0 ;;
+        RUNNING*) set -- $s; echo "devjob: running on $2"; exit 0 ;;
         "")       echo "devjob: no longer in the queue" >&2; exit 1 ;;
         *)        echo "devjob: $s"; sleep 10 ;;
     esac
