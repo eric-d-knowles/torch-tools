@@ -6,7 +6,10 @@ Slurm job, and point VS Code at that node under a fixed host name.
 
 ## Get started
 
-You need [VS Code](https://code.visualstudio.com) installed and your NYU NetID.
+You need [VS Code](https://code.visualstudio.com) installed, your NYU NetID,
+and membership in an HPC project: Torch runs jobs only for project members.
+Your PI adds you at <https://projects.hpc.nyu.edu>. Without it you can sign in
+and reach the login node (`torch-shell --login`), but not a compute node.
 
 ### macOS
 

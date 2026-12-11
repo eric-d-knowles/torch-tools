@@ -3,16 +3,26 @@
 # Extra arguments go to sbatch and override the defaults below, e.g.
 #   torch-job-start --time=4:00:00 --gres=gpu:1
 # The account and default resources come from ~/.config/torch/config (written by install.sh).
+bin=$(dirname "$0")
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/torch/config
+ssh -O check torch 2>/dev/null || { echo "torch: not connected (run torch-up)" >&2; exit 1; }
 [ -r "$conf" ] && . "$conf"
+# "users" is the account everyone has and no job can use. An earlier setup may have saved it:
+# look the account up again, which also picks up a project the user has been added to since.
+if [ "$TORCH_ACCOUNT" = users ]; then "$bin/torch-setup" >&2 || exit 1; . "$conf"; fi
 : "${TORCH_ACCOUNT:?not set; run torch-setup, or add TORCH_ACCOUNT=<slurm account> to $conf}"
 defaults=${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}
-ssh -O check torch 2>/dev/null || { echo "torch: not connected (run torch-up)" >&2; exit 1; }
 slurm=/opt/slurm/bin
 state() { ssh -n torch "$slurm/squeue --me -h -n torch-tools-dev -t PENDING,RUNNING -o '%T %N %r'" | head -1; }
 
 if [ -z "$(state)" ]; then
-    ssh -n torch "$slurm/sbatch --job-name=torch-tools-dev --account=$TORCH_ACCOUNT $defaults --output=/dev/null $* --wrap 'sleep infinity'" || exit 1
+    ssh -n torch "$slurm/sbatch --job-name=torch-tools-dev --account=$TORCH_ACCOUNT $defaults --output=/dev/null $* --wrap 'sleep infinity'" || {
+        # sbatch's own message rarely says which accounts would have worked.
+        mine=$(ssh -n torch "$slurm/sacctmgr -nP show assoc user=\$USER format=account" 2>/dev/null |
+            grep -Ex '[A-Za-z0-9_]+' | grep -vx users | sort -u | tr '\n' ' ')
+        echo "torch-tools-dev: Torch did not accept the job. The accounts you can use: ${mine:-none yet (your PI adds you to a project at https://projects.hpc.nyu.edu)}" >&2
+        exit 1
+    }
 fi
 
 while :; do
