@@ -18,7 +18,8 @@ if command -v expect >/dev/null; then ok "expect (used for the sign-in)"
 else fix "expect is not installed" "sudo apt-get install expect"; fi
 
 [ -r "$conf" ] && . "$conf"
-if [ -n "$TORCH_ACCOUNT" ]; then ok "Slurm account $TORCH_ACCOUNT"
+if [ "$TORCH_ACCOUNT" = users ]; then fix "the saved Slurm account is 'users', which cannot run jobs" "run torch-setup"
+elif [ -n "$TORCH_ACCOUNT" ]; then ok "Slurm account $TORCH_ACCOUNT"
 else fix "no Slurm account saved" "run torch-setup"; fi
 
 pub=$HOME/.ssh/id_ed25519.pub

@@ -10,16 +10,32 @@ ssh -O check torch 2>/dev/null || "$bin/torch-up"
 ssh -O check torch 2>/dev/null || { echo "torch-setup: sign-in did not complete" >&2; exit 1; }
 
 # 1. Slurm account: look it up rather than ask, unless there is a choice to make.
+# Everyone also belongs to an account called "users", which cannot run jobs: never offer or keep it.
 [ -r "$conf" ] && . "$conf"
+[ "$TORCH_ACCOUNT" = users ] && TORCH_ACCOUNT=
 if ! printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; then
-    accounts=$(ssh -n torch "$slurm/sacctmgr -nP show assoc user=\$USER format=account" 2>/dev/null |
+    all=$(ssh -n torch "$slurm/sacctmgr -nP show assoc user=\$USER format=account" 2>/dev/null |
         grep -Ex '[A-Za-z0-9_]+' | sort -u)
+    accounts=$(printf '%s\n' "$all" | grep -vx users)
     case $(printf '%s\n' "$accounts" | grep -c .) in
         1) TORCH_ACCOUNT=$accounts ;;
-        0) echo "could not look up your Slurm account" ;;
+        0) if [ -n "$all" ]; then
+               # The lookup worked and found no project: no account can be saved, and no job would be accepted.
+               netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
+               cat >&2 <<END
+torch-setup: your NetID ($netid) is not in an HPC project yet, so Torch will not run jobs for you.
+  Ask your PI to add $netid to their project at https://projects.hpc.nyu.edu
+  (how: https://services.rt.nyu.edu/docs/hpc/getting_started/Slurm_Accounts/hpc_project_management_portal/)
+  Once you are added, run the same command again. Until then, torch-shell --login still works.
+END
+               exit 1
+           fi
+           echo "could not look up your Slurm account" ;;
         *) echo "you have more than one Slurm account:"; printf '%s\n' "$accounts" | sed 's/^/  /' ;;
     esac
-    until printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; do
+    # Take a typed answer only if it is one of the accounts found (or, when the lookup failed, looks like one).
+    until printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+' &&
+          { [ -z "$accounts" ] || printf '%s\n' "$accounts" | grep -qxF "$TORCH_ACCOUNT"; }; do
         printf 'Slurm account to use for torch-tools-dev (e.g. torch_pr_123_general): '
         read -r TORCH_ACCOUNT || exit 1
     done
