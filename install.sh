@@ -80,7 +80,7 @@ fi
 include_torch "$sshmain" && chmod 600 "$sshmain"
 
 # 4. PATH: make sure a new shell finds the commands, then (at the end) give this window one.
-needshell=
+needshell= pathnote=
 onpath() { "$SHELL" -lic 'case ":$PATH:" in *":$HOME/.local/bin:"*) exit 0 ;; esac; exit 1' </dev/null >/dev/null 2>&1; }
 case ":$PATH:" in *":$bindir:"*) ;; *)
     needshell=1
@@ -93,8 +93,19 @@ case ":$PATH:" in *":$bindir:"*) ;; *)
     if [ -z "$rc" ]; then
         needshell=; echo "note: add $bindir to your PATH"
     elif ! onpath; then
-        printf '\n# Added by torch-tools\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"
-        echo "added ~/.local/bin to PATH in $rc"
+        # A startup file that cannot be written (often one left owned by root after a sudo) must
+        # not end the install: say how to repair it, and go on to set up everything else.
+        if { printf '\n# Added by torch-tools\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"; } 2>/dev/null; then
+            echo "added ~/.local/bin to PATH in $rc"
+        else
+            needshell=
+            pathnote="could not write to $rc, so the torch commands will not be found by name yet.
+  To fix it, run these two lines (the first asks for your password):
+      sudo chown $(id -un) \"$rc\"
+      $repo/install.sh
+  Until then, a command works by its full path: $repo/bin/torch-code"
+            echo "note: could not write to $rc; continuing with the rest (see the end)"
+        fi
     fi ;;
 esac
 
@@ -172,7 +183,11 @@ END
         esac
     fi
 fi
-echo "done. Next: torch-code   (torch-doctor shows what, if anything, is still missing)"
+if [ -n "$pathnote" ]; then
+    printf '\nNOT FINISHED: %s\n' "$pathnote"
+else
+    echo "done. Next: torch-code   (torch-doctor shows what, if anything, is still missing)"
+fi
 
 # 9. This window was opened before the PATH change, so hand it a fresh shell that has it.
 if [ -n "$needshell" ]; then
