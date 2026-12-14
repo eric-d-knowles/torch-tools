@@ -98,7 +98,7 @@ how to fix what is missing.
 | `torch-job-start [sbatch options]` | Submit `torch-tools-dev` (unless one is queued or running) and wait until it runs. |
 | `torch-job-stop` | Cancel `torch-tools-dev`. Other jobs are not touched. |
 | `torch-update` | Fetch the current version of these tools and re-run the installer. |
-| `torch-setup` | The Torch side of the setup. `torch-code` runs it the first time; safe to re-run. |
+| `torch-setup` | The Torch side of the setup. `torch-code` runs it the first time; safe to re-run. Run it again to change the Slurm account. |
 | `torch-job-proxy` | Used by SSH for `Host torch-job`; not run by hand. |
 
 A folder that does not start with `/` is taken to be under `/scratch/<netid>`,
@@ -118,6 +118,12 @@ time limit. Change the defaults in `~/.config/torch/config`, or override them
 per run: `torch-code myproject --time=4:00:00 --gres=gpu:1`. Options are ignored
 when an existing `torch-tools-dev` is reused; run `torch-job-stop` first to get a
 different allocation.
+
+**The Slurm account.** The job is charged to the account saved in
+`~/.config/torch/config`. If you are in more than one project and want a
+different one, run `torch-setup`: it lists your accounts and asks which to use
+(ENTER keeps the current one). A job that is already queued or running stays
+on the old account; `torch-job-stop`, then `torch-code`, starts one on the new.
 
 ## A terminal on the node
 
@@ -205,7 +211,8 @@ On Windows, where all of the above happens inside WSL, it also
 `torch-setup`, on Torch (run by `torch-code` the first time):
 
 - looks up your Slurm account and saves it in `~/.config/torch/config`; it
-  asks only if you have more than one, or none can be found,
+  asks only if you have more than one, or none can be found. Run by hand
+  later, it offers the choice again,
 - adds your SSH key to `~/.ssh/authorized_keys`, unless it is already there,
 - links `~/.vscode-server` to `/scratch/<netid>/.vscode-server`, to keep the
   VS Code server out of your home quota.
