@@ -125,6 +125,21 @@ different one, run `torch-setup`: it lists your accounts and asks which to use
 (ENTER keeps the current one). A job that is already queued or running stays
 on the old account; `torch-job-stop`, then `torch-code`, starts one on the new.
 
+To change it by hand instead, edit the file on your own computer (not on
+Torch):
+
+```sh
+open -e ~/.config/torch/config     # macOS
+nano ~/.config/torch/config        # Windows (Ubuntu), or macOS
+```
+
+and put the account after the `=` on the `TORCH_ACCOUNT` line, with no spaces
+or quotes:
+
+```sh
+TORCH_ACCOUNT=torch_pr_123_general
+```
+
 ## A terminal on the node
 
 ```sh
