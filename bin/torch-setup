@@ -13,40 +13,70 @@ ssh -O check torch 2>/dev/null || { echo "torch-setup: sign-in did not complete"
 # Everyone also belongs to an account called "users", which cannot run jobs: never offer or keep it.
 [ -r "$conf" ] && . "$conf"
 [ "$TORCH_ACCOUNT" = users ] && TORCH_ACCOUNT=
-if ! printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+'; then
+isname() { printf '%s\n' "$1" | grep -Eqx '[A-Za-z0-9_]+'; }
+saved=$TORCH_ACCOUNT
+# With an account saved there is nothing to look up, except on a re-run, which offers a change.
+if ! isname "$saved" || [ -e "$confdir/setup-done" ]; then
     all=$(ssh -n torch "$slurm/sacctmgr -nP show assoc user=\$USER format=account" 2>/dev/null |
         grep -Ex '[A-Za-z0-9_]+' | sort -u)
     accounts=$(printf '%s\n' "$all" | grep -vx users)
-    case $(printf '%s\n' "$accounts" | grep -c .) in
-        1) TORCH_ACCOUNT=$accounts ;;
-        0) if [ -n "$all" ]; then
-               # The lookup worked and found no project: no account can be saved, and no job would be accepted.
-               netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
-               cat >&2 <<END
+    n=$(printf '%s\n' "$accounts" | grep -c .)
+    if isname "$saved"; then
+        # A re-run. Ask only if there is another account to change to; ENTER, or no terminal, keeps the saved one.
+        if [ "$n" -gt 1 ] || { [ "$n" = 1 ] && [ "$accounts" != "$saved" ]; }; then
+            echo "your Slurm accounts (torch-tools-dev uses $saved):"; printf '%s\n' "$accounts" | sed 's/^/  /'
+            while :; do
+                printf 'Slurm account to use (ENTER keeps %s): ' "$saved"
+                read -r TORCH_ACCOUNT || TORCH_ACCOUNT=
+                [ -n "$TORCH_ACCOUNT" ] || { TORCH_ACCOUNT=$saved; break; }
+                printf '%s\n' "$accounts" | grep -qxF "$TORCH_ACCOUNT" && break
+                echo "  '$TORCH_ACCOUNT' is not one of the accounts listed"
+            done
+        elif [ -z "$all" ]; then
+            echo "note: could not look up your Slurm accounts just now, so no change was offered"
+        fi
+    else
+        case $n in
+            1) TORCH_ACCOUNT=$accounts ;;
+            0) if [ -n "$all" ]; then
+                   # The lookup worked and found no project: no account can be saved, and no job would be accepted.
+                   netid=$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')
+                   cat >&2 <<END
 torch-setup: your NetID ($netid) is not in an HPC project yet, so Torch will not run jobs for you.
   Ask your PI to add $netid to their project at https://projects.hpc.nyu.edu
   (how: https://services.rt.nyu.edu/docs/hpc/getting_started/Slurm_Accounts/hpc_project_management_portal/)
   Once you are added, run the same command again. Until then, torch-shell --login still works.
 END
-               exit 1
-           fi
-           echo "could not look up your Slurm account" ;;
-        *) echo "you have more than one Slurm account:"; printf '%s\n' "$accounts" | sed 's/^/  /' ;;
-    esac
-    # Take a typed answer only if it is one of the accounts found (or, when the lookup failed, looks like one).
-    until printf '%s\n' "$TORCH_ACCOUNT" | grep -Eqx '[A-Za-z0-9_]+' &&
-          { [ -z "$accounts" ] || printf '%s\n' "$accounts" | grep -qxF "$TORCH_ACCOUNT"; }; do
-        printf 'Slurm account to use for torch-tools-dev (e.g. torch_pr_123_general): '
-        read -r TORCH_ACCOUNT || exit 1
-    done
+                   exit 1
+               fi
+               echo "could not look up your Slurm account" ;;
+            *) echo "you have more than one Slurm account:"; printf '%s\n' "$accounts" | sed 's/^/  /' ;;
+        esac
+        # Take a typed answer only if it is one of the accounts found (or, when the lookup failed, looks like one).
+        until isname "$TORCH_ACCOUNT" &&
+              { [ -z "$accounts" ] || printf '%s\n' "$accounts" | grep -qxF "$TORCH_ACCOUNT"; }; do
+            printf 'Slurm account to use for torch-tools-dev (e.g. torch_pr_123_general): '
+            read -r TORCH_ACCOUNT || exit 1
+        done
+    fi
+fi
+if [ "$TORCH_ACCOUNT" = "$saved" ]; then
+    echo "account: $TORCH_ACCOUNT"
+else
     mkdir -p "$confdir"
-    cat > "$conf" <<END
+    if grep -qs '^TORCH_ACCOUNT=' "$conf"; then
+        # Change the one line, so that anything else in the file stays as it is.
+        sed "s/^TORCH_ACCOUNT=.*/TORCH_ACCOUNT=$TORCH_ACCOUNT/" "$conf" > "$conf.new" && mv "$conf.new" "$conf"
+    else
+        cat > "$conf" <<END
 # Settings for torch-tools.
 TORCH_ACCOUNT=$TORCH_ACCOUNT
 # Default resources for torch-tools-dev; arguments to torch-job-start / torch-code override these.
 TORCH_SBATCH_DEFAULTS="${TORCH_SBATCH_DEFAULTS:---time=8:00:00 --cpus-per-task=16 --mem=64G}"
 END
+    fi
     echo "account: $TORCH_ACCOUNT (saved in $conf)"
+    [ -z "$saved" ] || echo "  a torch-tools-dev that is already queued or running stays on $saved; torch-job-stop, then start again, to move it"
 fi
 
 # 2. SSH key for the hop to compute nodes: add it to authorized_keys unless it is already there.
