@@ -1,14 +1,26 @@
 #!/bin/sh
-# Create a Python environment (.venv) in a project folder on Torch and register it as a Jupyter kernel.
-# Usage: torch-venv <folder>
+# Set up a project folder on Torch for Python, R, or both, each with its own Jupyter kernel.
+# Usage: torch-venv [--python] [--r] <folder>      (neither option means --python)
 # A folder that does not start with / is taken to be under /scratch/<netid>. Safe to re-run.
-# The environment sees the packages that come with the anaconda3 module; anything installed
-# with pip goes into .venv. A requirements.txt in the folder is installed too.
+# Python: an environment in .venv that sees the packages that come with the anaconda3 module;
+#   anything installed with pip goes into .venv. A requirements.txt in the folder is installed too.
+# R: a package library in .Rlib, on top of the packages that come with the r module.
 bin=$(dirname "$0")
-[ -n "$1" ] || { echo "usage: torch-venv <folder>   (e.g. torch-venv myproject)" >&2; exit 1; }
-case $1 in
-    /*) dir=$1 ;;
-    *)  dir=/scratch/$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')/$1 ;;
+usage() { echo "usage: torch-venv [--python] [--r] <folder>   (e.g. torch-venv --r myproject)" >&2; exit 1; }
+py= r= folder=
+for a; do
+    case $a in
+        --python) py=1 ;;
+        --r|--R)  r=1 ;;
+        -*)       usage ;;
+        *)        [ -z "$folder" ] || usage; folder=$a ;;
+    esac
+done
+[ -n "$folder" ] || usage
+[ -n "$py$r" ] || py=1
+case $folder in
+    /*) dir=$folder ;;
+    *)  dir=/scratch/$(ssh -G torch 2>/dev/null | awk '$1 == "user" { print $2; exit }')/$folder ;;
 esac
 printf '%s\n' "$dir" | grep -Eqx '[A-Za-z0-9_./-]+' ||
     { echo "torch-venv: use only letters, digits, . _ - and / in the folder name" >&2; exit 1; }
@@ -20,28 +32,72 @@ ssh -O check torch 2>/dev/null || { echo "torch-venv: sign-in did not complete" 
 host=torch
 [ -n "$(ssh -n torch "/opt/slurm/bin/squeue --me -h -n torch-tools-dev -t RUNNING -o %N" | head -1)" ] && host=torch-job
 
-ssh "$host" "bash -l -s -- $dir" <<'END'
-dir=$1
+ssh "$host" "bash -l -s -- $dir ${py:-0} ${r:-0}" <<'END'
+dir=$1 py=$2 r=$3
 name=$(printf %s "${dir##*/}" | tr -c 'A-Za-z0-9._-' '-')
 type module >/dev/null 2>&1 || . /etc/profile
 set -e
-# A bare "module load anaconda3" fails on Torch, so load the newest version by name.
-mod=$(module -t avail anaconda3 2>&1 | grep '^anaconda3/' | sed 's/[( ].*//' | sort -V | tail -1)
-if [ -n "$mod" ] && module load "$mod" 2>/dev/null; then
-    sys=--system-site-packages
-else
-    sys=
-    echo "note: no anaconda3 module here; using $(command -v python3) with an empty environment"
-fi
 mkdir -p "$dir" && cd "$dir"
-if [ -x .venv/bin/python ]; then
-    echo "environment: $dir/.venv already exists"
-else
-    python3 -m venv $sys .venv
-    echo "environment: created $dir/.venv ($(.venv/bin/python --version))"
+
+if [ "$py" = 1 ]; then
+    # A bare "module load anaconda3" fails on Torch, so load the newest version by name.
+    mod=$(module -t avail anaconda3 2>&1 | grep '^anaconda3/' | sed 's/[( ].*//' | sort -V | tail -1)
+    if [ -n "$mod" ] && module load "$mod" 2>/dev/null; then
+        sys=--system-site-packages
+    else
+        sys=
+        echo "note: no anaconda3 module here; using $(command -v python3) with an empty environment"
+    fi
+    if [ -x .venv/bin/python ]; then
+        echo "environment: $dir/.venv already exists"
+    else
+        python3 -m venv $sys .venv
+        echo "environment: created $dir/.venv ($(.venv/bin/python --version))"
+    fi
+    .venv/bin/python -m pip install -q --disable-pip-version-check ipykernel
+    if [ -f requirements.txt ]; then .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt; fi
+    .venv/bin/python -m ipykernel install --user --name "$name" --display-name "Python ($name)" >/dev/null
+    echo "kernel: registered as \"Python ($name)\""
 fi
-.venv/bin/python -m pip install -q --disable-pip-version-check ipykernel
-if [ -f requirements.txt ]; then .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt; fi
-.venv/bin/python -m ipykernel install --user --name "$name" --display-name "Python ($name)" >/dev/null
-echo "kernel: registered as \"Python ($name)\""
+
+if [ "$r" = 1 ]; then
+    rmod=$(module -t avail r 2>&1 | grep -E '^r/[0-9]' | sed 's/[( ].*//' | sort -V | tail -1)
+    [ -n "$rmod" ] && module load "$rmod" || { echo "torch-venv: no r module found on Torch" >&2; exit 1; }
+    # Packages built for one R do not load in the next (4.6 to 4.7), so the library is kept by version.
+    lib=$dir/.Rlib/$(printf %s "${rmod#r/}" | cut -d. -f1,2)
+    if [ -d "$lib" ]; then echo "R library: $lib already exists"
+    else mkdir -p "$lib"; echo "R library: created $lib ($rmod)"; fi
+    export R_LIBS_USER=$lib
+    repos='options(repos = c(CRAN = "https://cloud.r-project.org"))'
+    # IRkernel is what lets Jupyter talk to R. It comes with the r module; if a later one lacks it, add it.
+    Rscript -e 'quit(status = !requireNamespace("IRkernel", quietly = TRUE))' ||
+        Rscript -e "$repos" -e 'install.packages("IRkernel", lib = Sys.getenv("R_LIBS_USER"), quiet = TRUE)'
+    kernel=$(printf %s "$name-r" | tr A-Z a-z)
+    kdir=$HOME/.local/share/jupyter/kernels/$kernel
+    mkdir -p "$kdir"
+    cat > "$kdir/run" <<EOF
+#!/bin/bash -l
+# Starts the Jupyter kernel "R ($name)". Written by torch-venv, and written again each time it runs.
+type module >/dev/null 2>&1 || . /etc/profile
+module load $rmod || exit 1
+export R_LIBS_USER=$lib
+# R on Torch runs inside a container, behind a wrapper that does not pass signals on. Jupyter stops
+# a running cell by signalling this script; hand the signal to the container, which hands it to R.
+# (Signalling the whole group would reach R twice, and the second one ends it.)
+set -m
+R --slave -e '$repos' -e 'IRkernel::main()' --args "\$1" &
+trap 'pkill -INT -P \$!' INT
+trap 'pkill -TERM -P \$!' TERM
+while kill -0 \$! 2>/dev/null; do wait \$!; done
+EOF
+    chmod +x "$kdir/run"
+    cat > "$kdir/kernel.json" <<EOF
+{
+  "argv": ["$kdir/run", "{connection_file}"],
+  "display_name": "R ($name)",
+  "language": "R"
+}
+EOF
+    echo "kernel: registered as \"R ($name)\""
+fi
 END

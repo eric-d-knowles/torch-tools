@@ -91,7 +91,7 @@ how to fix what is missing.
 |---|---|
 | `torch-code [folder] [sbatch options]` | The whole chain: sign in if needed, start `torch-tools-dev` if needed, open VS Code on its node. |
 | `torch-shell [sbatch options] [command]` | The same chain, ending in a terminal on the node instead of VS Code. `torch-shell --login` goes to the login node. |
-| `torch-venv <folder>` | Create a Python environment in a project folder and register it as a Jupyter kernel. |
+| `torch-venv [--python] [--r] <folder>` | Set up a project folder for Python, R, or both, each registered as a Jupyter kernel. |
 | `torch-doctor` | Check the setup on this computer and on Torch, and say how to fix what is missing. |
 | `torch-up` | Open the shared SSH connection. Copies the PIN to the clipboard and opens the sign-in page. |
 | `torch-check` / `torch-down` | Report on / close the shared connection. |
@@ -136,16 +136,22 @@ Underneath, these are `ssh torch-job` and `ssh torch`, which also work by
 themselves once you are signed in and the job is running, as does `ssh <node>`
 for a compute node by name.
 
-## Python and Jupyter
+## Python, R and Jupyter
 
 ```sh
-torch-venv myproject
+torch-venv myproject                # Python
+torch-venv --r myproject            # R
+torch-venv --python --r myproject   # both
 ```
 
-creates `/scratch/<netid>/myproject/.venv` and registers it as the Jupyter
-kernel "Python (myproject)"; pick that kernel in a notebook. The environment
-is built on Torch's `anaconda3` module and can import everything that comes
-with it (numpy, pandas, and so on). To add a package, in a terminal on Torch:
+Each language gets its own Jupyter kernel, "Python (myproject)" or
+"R (myproject)"; pick it in a notebook. Running `torch-venv` again is safe: it
+keeps what is there and adds what is missing.
+
+**Python.** `torch-venv` creates `/scratch/<netid>/myproject/.venv`. The
+environment is built on Torch's `anaconda3` module and can import everything
+that comes with it (numpy, pandas, and so on). To add a package, in a terminal
+on Torch:
 
 ```sh
 /scratch/$USER/myproject/.venv/bin/python -m pip install <package>
@@ -154,6 +160,20 @@ with it (numpy, pandas, and so on). To add a package, in a terminal on Torch:
 If the folder has a `requirements.txt`, `torch-venv` installs it. Files on
 scratch that go unused are eventually deleted, so keep a `requirements.txt`;
 running `torch-venv myproject` again rebuilds the environment from it.
+
+**R.** `torch-venv --r` creates a package library,
+`/scratch/<netid>/myproject/.Rlib/<R version>`, on top of the packages that
+come with Torch's `r` module (the tidyverse, for one). To add a
+package, in a notebook that uses the kernel:
+
+```r
+install.packages("<package>")
+```
+
+It goes into the project's library, not your home folder. There is no
+counterpart to `requirements.txt` for R: if scratch is cleared, install the
+packages again. When Torch gets a newer R, `torch-venv --r myproject` moves the
+kernel to it and starts a new library for that version.
 
 ## What the setup does
 
